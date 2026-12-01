@@ -32,7 +32,7 @@
       <div class="loaded" id="fileSection" hidden><h3>DANH SÁCH TỆP ĐÃ CHỌN</h3><div id="fileList" class="filelist"></div><div style="display:flex;gap:7px;margin-top:12px"><button class="btn primary wfull" id="scanBtn" type="button">▶ Quét và trích xuất</button><button class="btn danger small" id="clearFilesBtn" type="button">Xóa</button></div></div>
       <div class="working" id="progressArea" hidden><div class="worklabel"><span id="progressText">Đang quét...</span><strong id="progressPercent">0%</strong></div><div class="bar"><span id="progressBar"></span></div><button class="btn small ghost" id="cancelBtn" style="margin-top:7px;padding:2px 0" type="button">Dừng quét</button></div>
       <div class="info"><span>🔒</span><span>File được xử lý trong máy của bạn, không tải lên máy chủ. <strong>Cần internet để tải thư viện đọc PDF/OCR lần đầu</strong> nếu chưa có sẵn trong bộ nhớ đệm trình duyệt.</span></div>
-      <details class="helpdetails"><summary>Nếu file không đọc được?</summary><p>PDF có chữ: chọn “Tự động” hoặc “Chỉ đọc chữ”. PDF là ảnh chụp/scan: chọn “Luôn OCR”. Với mạng công ty chặn CDN, cần cho phép tải thư viện PDF.js và Tesseract.js; vẫn có thể dán nội dung thủ công ở mục “Văn bản nhận diện”.</p></details>
+      <details class="helpdetails"><summary>Nếu file không đọc được?</summary><p>PDF có chữ: chọn “Tự động” hoặc “Chỉ đọc chữ”. PDF là ảnh chụp/scan: chọn “Luôn OCR”. OCR sẽ thử nguồn tải dự phòng khi nguồn chính gặp lỗi. Nếu mạng công ty chặn CDN hoặc Web Worker, hãy dùng Chrome/Edge với trang HTTPS và kiểm tra thông báo lỗi; vẫn có thể dán nội dung thủ công ở mục “Văn bản nhận diện”.</p></details>
      </div>
    </aside>
    <main class="pane main">
@@ -76,10 +76,48 @@
   $('dropZone').addEventListener('drop',e=>addFiles(e.dataTransfer.files));
   $('clearFilesBtn').onclick=()=>{if(state.busy)return;state.files=[];refreshFiles()};
   $('cancelBtn').onclick=()=>{state.abort=true;$('cancelBtn').disabled=true;toast('Đang dừng sau trang hiện tại...')};
-  function loadScript(src){return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.async=true;script.onload=resolve;script.onerror=()=>{script.remove();reject(new Error('Không tải được '+src))};document.head.appendChild(script)})}
-  async function loadAny(name,sources,check){if(check())return;let last=null;for(const src of sources){try{await loadScript(src);if(check())return}catch(e){last=e}}throw last||new Error('Không thể tải '+name+'. Hãy kiểm tra kết nối internet hoặc chính sách mạng công ty.')}
-  async function requirePdf(){await loadAny('PDF.js',['./libs/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'],()=>!!window.pdfjsLib);if(!window.pdfjsLib.GlobalWorkerOptions.workerSrc){window.pdfjsLib.GlobalWorkerOptions.workerSrc=(document.querySelector('script[src*="pdf.min.js"]')?.src||'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js').replace('pdf.min.js','pdf.worker.min.js')}}
-  async function requireOcr(){await loadAny('Tesseract.js',['./libs/tesseract.min.js','https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js','https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js'],()=>!!window.Tesseract);if(!state.ocrWorker){state.ocrWorker=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text'&&state.busy){const p=Math.round((m.progress||0)*100);$('progressText').textContent='Đang OCR ảnh: '+p+'%'}}});}return state.ocrWorker;}
+  const PDF_VERSION='3.11.174', OCR_VERSION='5.1.1';
+  const OCR_SOURCES=[
+    {name:'jsDelivr',worker:'https://cdn.jsdelivr.net/npm/tesseract.js@'+OCR_VERSION+'/dist/worker.min.js',core:'https://cdn.jsdelivr.net/npm/tesseract.js-core@'+OCR_VERSION,lang:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'},
+    {name:'unpkg',worker:'https://unpkg.com/tesseract.js@'+OCR_VERSION+'/dist/worker.min.js',core:'https://unpkg.com/tesseract.js-core@'+OCR_VERSION,lang:'https://unpkg.com/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'}
+  ];
+  function errorText(e){return e?.message||String(e)}
+  function bounded(promise,ms,label){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' — quá thời gian chờ')),ms)})]).finally(()=>clearTimeout(timer))}
+  function loadScript(src){return new Promise((resolve,reject)=>{const script=document.createElement('script');let timer;const fail=()=>{clearTimeout(timer);script.remove();reject(new Error('Không tải được '+src))};script.src=src;script.async=true;script.onload=()=>{clearTimeout(timer);resolve(src)};script.onerror=fail;timer=setTimeout(fail,12000);document.head.appendChild(script)})}
+  async function loadAny(name,sources,check){if(check())return document.querySelector('script[src*="'+(name==='PDF.js'?'pdf.min.js':'tesseract.min.js')+'"]')?.src||null;const errors=[];for(const src of sources){if(state.abort)throw new Error('Đã dừng quét');try{await loadScript(src);if(check())return new URL(src,document.baseURI).href;errors.push(src+': thư viện không khởi tạo')}catch(e){errors.push(errorText(e))}}throw new Error(name+': '+errors.join(' | '))}
+  async function requirePdf(){const src=await loadAny('PDF.js',['./libs/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/'+PDF_VERSION+'/pdf.min.js','https://cdn.jsdelivr.net/npm/pdfjs-dist@'+PDF_VERSION+'/build/pdf.min.js'],()=>!!window.pdfjsLib);
+    const pdf=window.pdfjsLib;
+    if(!pdfWorkerConfigured){const version=pdf.version||PDF_VERSION;pdf.GlobalWorkerOptions.workerSrc=(src&&/^https?:/.test(src)&&!src.includes('/libs/'))?src.replace(/pdf\.min\.js(?:\?.*)?$/,'pdf.worker.min.js'):'https://cdn.jsdelivr.net/npm/pdfjs-dist@'+version+'/build/pdf.worker.min.js';pdfWorkerConfigured=true}
+    return pdf;
+  }
+  let pdfWorkerConfigured=false;
+  const ocrStatus={loading:'Đang tải bộ nhận diện', 'loading tesseract core':'Đang tải lõi OCR', 'initializing tesseract':'Đang khởi tạo OCR','loading language traineddata':'Đang tải dữ liệu ngôn ngữ','initializing api':'Đang chuẩn bị nhận diện','recognizing text':'Đang nhận diện chữ'};
+  async function stopOcr(handle){if(!handle)return;try{await bounded(handle.worker.terminate(),3000,'Đóng OCR')}catch(e){console.warn('Đóng OCR',e)}}
+  async function startOcr(source){
+    let sink=null,abandoned=false;
+    const failure=new Promise((_,reject)=>{sink=reject});
+    const pending=Promise.resolve().then(()=>window.Tesseract.createWorker('eng',1,{
+      workerPath:source.worker,corePath:source.core,langPath:source.lang,
+      logger:m=>{if(state.busy&&!abandoned){$('progressText').textContent='OCR '+source.name+' · '+(ocrStatus[m.status]||m.status||'Đang xử lý')+' '+Math.round((m.progress||0)*100)+'%'}},
+      errorHandler:e=>{if(!abandoned&&sink)sink(new Error(errorText(e)))}
+    }));
+    try{const worker=await bounded(Promise.race([pending,failure]),55000,'Khởi tạo OCR '+source.name);
+      sink=null;
+      return {worker,setReject:fn=>{sink=fn},source:source.name};
+    }catch(e){abandoned=true;sink=null;pending.then(worker=>stopOcr({worker}),()=>{});throw e}
+  }
+  async function requireOcr(){
+    if(state.ocrWorker)return state.ocrWorker;
+    if(typeof Worker==='undefined'||typeof WebAssembly==='undefined')throw new Error('Trình duyệt không hỗ trợ Web Worker/WebAssembly. Hãy dùng Edge hoặc Chrome hiện đại.');
+    $('progressText').textContent='Đang tải thư viện OCR...';
+    const src=await loadAny('Tesseract.js',['https://cdn.jsdelivr.net/npm/tesseract.js@'+OCR_VERSION+'/dist/tesseract.min.js','https://unpkg.com/tesseract.js@'+OCR_VERSION+'/dist/tesseract.min.js','./libs/tesseract.min.js'],()=>typeof window.Tesseract?.createWorker==='function');
+    const sources=OCR_SOURCES.slice();
+    if(src?.includes('/libs/'))sources.unshift({name:'thư viện nội bộ',worker:new URL('./libs/worker.min.js',document.baseURI).href,core:new URL('./libs/tesseract-core/',document.baseURI).href,lang:new URL('./libs/tessdata/',document.baseURI).href});
+    if(src?.includes('unpkg.com'))sources.reverse();
+    const errors=[];
+    for(const source of sources){if(state.abort)throw new Error('Đã dừng quét');$('progressText').textContent='Đang khởi tạo OCR qua '+source.name+'...';try{state.ocrWorker=await startOcr(source);return state.ocrWorker}catch(e){errors.push(source.name+': '+errorText(e))}}
+    throw new Error('Không khởi tạo được OCR. '+errors.join(' | ')+'. Kiểm tra mạng, Web Worker và quyền tải dữ liệu ngôn ngữ.');
+  }
   function normalize(v){return String(v||'').normalize('NFKC').replace(/[\u00a0\u2000-\u200b]/g,' ').replace(/[‐‑‒–—]/g,'-').replace(/\r\n?/g,'\n')}
   function clean(v){return String(v||'').replace(/[ \t]+/g,' ').trim().replace(/^[.:\-\s]+|[.:\-\s]+$/g,'').trim()}
   function grab(text,re){const m=text.match(re);return m?clean(m[1]||''):''}
@@ -138,26 +176,61 @@
   }
   function addParsed(raw,meta,preview){const data=parseData(raw,meta),key=meta.fileName+'::'+meta.page;state.sources.set(key,{rawText:raw,preview:preview||null,fileName:meta.fileName,page:meta.page});for(const row of data){const existing=state.rows.find(r=>r.fileName===row.fileName&&r.page===row.page&&r.item===row.item);if(existing){Object.assign(existing,row);existing.sourceKey=key}else{state.rows.push({...row,_id:state.nextId++,sourceKey:key})}}return data.length}
   function renderText(items){const buckets=[];for(const item of items){if(!item.str||!item.str.trim())continue;const t=item.transform||[],x=Number(t[4])||0,y=Number(t[5])||0;let line=buckets.find(b=>Math.abs(b.y-y)<3.3);if(!line){line={y,parts:[]};buckets.push(line)}line.parts.push({x,str:item.str})}buckets.sort((a,b)=>b.y-a.y);return buckets.map(b=>b.parts.sort((a,c)=>a.x-c.x).map(p=>p.str).join(' ').replace(/\s{2,}/g,'  ')).join('\n')}
-  async function canvasOcr(canvas){const worker=await requireOcr();const data=await worker.recognize(canvas);return data.data?.text||''}
-  async function scanPdf(file,fi,totalRef){await requirePdf();const buf=new Uint8Array(await file.arrayBuffer());const doc=await pdfjsLib.getDocument({data:buf,useSystemFonts:true,isEvalSupported:false}).promise;const max=$('pageMode').value==='first'?1:doc.numPages;const mode=$('scanMode').value;let found=0;
-    for(let p=1;p<=max;p++){
-      if(state.abort)break;
-      setProgress(totalRef.done,totalRef.total,file.name+' · trang '+p+'/'+max);
-      const page=await doc.getPage(p);let text='';if(mode!=='ocr'){const tc=await page.getTextContent();text=renderText(tc.items)}
-      let canvas=null,preview=null;const needOCR=(mode==='ocr'||(mode==='auto'&&text.replace(/\W/g,'').length<55));
-      if(needOCR){const viewport=page.getViewport({scale:1}),scale=Math.min(2.7,Math.max(1.7,2350/Math.max(viewport.width,viewport.height)));canvas=document.createElement('canvas');const v=page.getViewport({scale});canvas.width=Math.round(v.width);canvas.height=Math.round(v.height);const ctx=canvas.getContext('2d',{alpha:false});await page.render({canvasContext:ctx,viewport:v}).promise;text=await canvasOcr(canvas)}
-      try{if(!canvas){const v=page.getViewport({scale:Math.min(1.15,1200/page.getViewport({scale:1}).width)});canvas=document.createElement('canvas');canvas.width=Math.round(v.width);canvas.height=Math.round(v.height);await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:v}).promise}preview=canvas.toDataURL('image/jpeg',.68)}catch(e){console.warn('Không tạo được xem trước',e)}
-      found+=addParsed(text,{fileName:file.name,page:p},preview);totalRef.done++;setProgress(totalRef.done,totalRef.total,'Đã đọc '+file.name+' · '+p+'/'+max);
-      page.cleanup();await Promise.resolve();
-    }
-    await doc.destroy();return found;
+  async function canvasOcr(canvas){
+    if(!canvas.width||!canvas.height)throw new Error('Ảnh rỗng');
+    const handle=await requireOcr();
+    if(state.abort)throw new Error('Đã dừng quét');
+    try{const failure=new Promise((_,reject)=>handle.setReject(reject));
+      const result=await bounded(Promise.race([Promise.resolve().then(()=>handle.worker.recognize(canvas)),failure]),120000,'Nhận diện ảnh');
+      const text=result?.data?.text?.trim()||'';
+      if(!text)throw new Error('OCR không tìm thấy chữ. Kiểm tra ảnh rõ nét, đúng chiều và không bị cắt.');
+      return text;
+    }catch(e){if(state.ocrWorker===handle)state.ocrWorker=null;await stopOcr(handle);throw e}finally{handle.setReject(null)}
   }
-  async function scanImage(file,totalRef){await requireOcr();const src=URL.createObjectURL(file);try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});const max=2500,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*scale);c.height=Math.round(img.naturalHeight*scale);const ctx=c.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);const txt=await canvasOcr(c);const preview=c.toDataURL('image/jpeg',.68);addParsed(txt,{fileName:file.name,page:1},preview);totalRef.done++;setProgress(totalRef.done,totalRef.total,'Đã đọc '+file.name)}finally{URL.revokeObjectURL(src)}}
-  async function scan(){if(state.busy||!state.files.length)return;state.busy=true;state.abort=false;$('scanBtn').disabled=true;$('cancelBtn').disabled=false;warning('');let failed=[];try{
-     let total=0;const fi=[];for(const f of state.files){if(/\.pdf$/i.test(f.name)){try{await requirePdf();const d=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;const np=$('pageMode').value==='first'?1:d.numPages;fi.push({f,n:np});total+=np;await d.destroy()}catch(e){fi.push({f,n:1,loadError:e});total++}}else{fi.push({f,n:1});total++}}
-     const ref={done:0,total};setProgress(0,total,'Chuẩn bị quét...');for(const obj of fi){if(state.abort)break;try{if(obj.loadError)throw obj.loadError;if(/\.pdf$/i.test(obj.f.name))await scanPdf(obj.f,0,ref);else await scanImage(obj.f,ref)}catch(e){failed.push(obj.f.name+': '+(e?.message||String(e)));ref.done+=obj.n-(ref.done%1);setProgress(Math.min(ref.done,total),total,'Lỗi khi xử lý '+obj.f.name)}renderTable()}
-     if($('combinePages').checked)combinePages();renderTable();if(state.rows.length){selectRow(state.rows[0]._id);toast('Đã trích xuất '+state.rows.length+' dòng. Hãy kiểm tra dữ liệu trước khi xuất Excel.')}else toast('Không tìm được dữ liệu. Thử chế độ “Luôn OCR”.');if(failed.length)warning('Một số tệp không đọc được: '+failed.slice(0,3).join(' | ')+(failed.length>3?' ...':''));
-   }catch(e){console.error(e);warning('Không thể quét: '+(e?.message||e)+'. Kiểm tra internet để tải thư viện PDF/OCR hoặc dán văn bản thủ công.')}finally{state.busy=false;$('scanBtn').disabled=false;$('progressArea').hidden=true}}
+  function extractionScore(text,meta){if(!text.trim())return 0;const rows=parseData(text,meta);return Math.max(0,...rows.map(r=>[r.receipt,r.po,r.material,r.quantity].filter(Boolean).length))}
+  async function scanPdf(file,fi,totalRef){
+    await requirePdf();const doc=await bounded(pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true,isEvalSupported:false}).promise,45000,'Mở PDF');
+    const max=$('pageMode').value==='first'?1:doc.numPages,mode=$('scanMode').value;let found=0;
+    try{for(let p=1;p<=max;p++){
+      if(state.abort)break;
+      const meta={fileName:file.name,page:p};let page=null,canvas=null,preview=null;
+      setProgress(totalRef.done,totalRef.total,file.name+' · trang '+p+'/'+max);
+      try{
+        page=await doc.getPage(p);let text='';
+        if(mode!=='ocr'){try{const tc=await page.getTextContent();text=renderText(tc.items)}catch(e){if(mode==='text')throw e;console.warn('Không đọc được lớp chữ',e)}}
+        const score=extractionScore(text,meta);
+        const needOCR=mode==='ocr'||(mode==='auto'&&(text.replace(/[\W_]/g,'').length<55||score<4));
+        if(needOCR){
+          try{
+            const viewport=page.getViewport({scale:1}),scale=Math.min(4,3200/Math.max(viewport.width,viewport.height));
+            const v=page.getViewport({scale});canvas=document.createElement('canvas');canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);
+            await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:v,background:'#ffffff'}).promise;
+            const ocr=await canvasOcr(canvas);
+            if(mode==='ocr'||extractionScore(ocr,meta)>=score)text=ocr;
+          }catch(e){
+            if(state.abort)break;
+            if(mode==='ocr'||!text.trim())throw e;
+            totalRef.issues.push(file.name+' trang '+p+': OCR lỗi, giữ lớp chữ PDF — '+errorText(e));
+          }
+        }
+        if(state.abort)break;
+        if(!text.trim())throw new Error('Không có văn bản. Hãy thử chế độ Luôn OCR.');
+        try{
+          if(!canvas){const v=page.getViewport({scale:Math.min(1.15,1200/page.getViewport({scale:1}).width)});canvas=document.createElement('canvas');canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:v}).promise}
+          preview=canvas.toDataURL('image/jpeg',.68);
+        }catch(e){console.warn('Không tạo được xem trước',e)}
+        found+=addParsed(text,meta,preview);
+      }catch(e){if(!state.abort)totalRef.issues.push(file.name+' trang '+p+': '+errorText(e))}
+      finally{if(page)page.cleanup();if(canvas){canvas.width=0;canvas.height=0}if(!state.abort){totalRef.done++;setProgress(totalRef.done,totalRef.total,'Đã xử lý '+file.name+' · '+p+'/'+max)}}
+    }}finally{await doc.destroy()}
+    return found;
+  }
+  async function scanImage(file,totalRef){await requireOcr();const src=URL.createObjectURL(file);try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});const max=3200,scale=Math.min(2,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*scale);c.height=Math.round(img.naturalHeight*scale);const ctx=c.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);const txt=await canvasOcr(c);if(state.abort)return;const preview=c.toDataURL('image/jpeg',.68);addParsed(txt,{fileName:file.name,page:1},preview);totalRef.done++;setProgress(totalRef.done,totalRef.total,'Đã đọc '+file.name)}finally{URL.revokeObjectURL(src)}}
+  async function scan(){if(state.busy||!state.files.length)return;state.busy=true;state.abort=false;$('scanBtn').disabled=true;$('cancelBtn').disabled=false;warning('');setProgress(0,1,'Đang kiểm tra tệp và tải thư viện...');let failed=[];try{
+     let total=0;const fi=[];for(const f of state.files){if(/\.pdf$/i.test(f.name)){try{await requirePdf();const d=await bounded(pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise,45000,'Đọc số trang PDF');const np=$('pageMode').value==='first'?1:d.numPages;fi.push({f,n:np});total+=np;await d.destroy()}catch(e){fi.push({f,n:1,loadError:e});total++}}else{fi.push({f,n:1});total++}}
+     const ref={done:0,total,issues:failed};setProgress(0,total,'Chuẩn bị quét...');for(const obj of fi){if(state.abort)break;const before=ref.done;try{if(obj.loadError)throw obj.loadError;if(/\.pdf$/i.test(obj.f.name))await scanPdf(obj.f,0,ref);else await scanImage(obj.f,ref)}catch(e){failed.push(obj.f.name+': '+(e?.message||String(e)));ref.done=Math.min(total,before+obj.n);setProgress(Math.min(ref.done,total),total,'Lỗi khi xử lý '+obj.f.name)}renderTable()}
+     if($('combinePages').checked)combinePages();renderTable();if(state.rows.length){selectRow(state.rows[0]._id);toast((state.abort?'Đã dừng quét. ':'')+'Bảng hiện có '+state.rows.length+' dòng. Hãy kiểm tra dữ liệu trước khi xuất Excel.')}else toast(state.abort?'Đã dừng quét.':'Không tìm được dữ liệu. Xem thông báo lỗi và thử lại.');if(failed.length)warning('Một số tệp không đọc được: '+failed.slice(0,3).join(' | ')+(failed.length>3?' ...':''));
+   }catch(e){console.error(e);warning('Không thể quét: '+(e?.message||e)+'. Kiểm tra internet để tải thư viện PDF/OCR hoặc dán văn bản thủ công.')}finally{state.busy=false;$('scanBtn').disabled=false;$('cancelBtn').disabled=true;$('progressArea').hidden=true}}
   function combinePages(){const seen=new Map();const unique=[];for(const row of state.rows){const key=row.fileName+'\u0000'+row.receipt+'\u0000'+row.item+'\u0000'+row.material;if(row.receipt&&seen.has(key)){let prev=seen.get(key);if(!prev.quantity&&row.quantity)Object.assign(prev,row,{_id:prev._id});continue}unique.push(row);if(row.receipt)seen.set(key,row)}state.rows=unique;}
   function filterRows(){const q=$('filterText').value.trim().toLocaleLowerCase('vi'),st=$('statusFilter').value;return state.rows.filter(r=>(st==='all'||(st==='review'&&r.needsReview)||(st==='ok'&&!r.needsReview))&&(!q||fields.some(k=>String(r[k]||'').toLocaleLowerCase('vi').includes(q))))}
   function renderTable(){let review=state.rows.filter(r=>r.needsReview).length;$('rowsCount').textContent=state.rows.length;$('reviewCount').textContent=review;$('exportBtn').disabled=!filterRows().length;const rows=filterRows();$('emptyMessage').style.display=rows.length?'none':'block';$('rowsBody').innerHTML=rows.map((r,i)=>'<tr data-id="'+r._id+'" class="'+(r._id===state.selected?'active':'')+'"><td>'+(i+1)+'</td><td><span class="status '+(r.needsReview?'check':'')+'">'+(r.needsReview?'⚠ Cần kiểm tra':'✓ Đã nhận diện')+'</span></td>'+fields.map(f=>'<td data-col="'+f+'"><input class="cell" data-key="'+f+'" data-id="'+r._id+'" value="'+escapeHtml(r[f])+'" aria-label="'+escapeHtml(f)+'" spellcheck="false" /></td>').join('')+'<td><button class="btn small danger" data-delete="'+r._id+'" title="Xóa dòng">✕</button></td></tr>').join('')}
