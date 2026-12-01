@@ -79,7 +79,7 @@
   const PDF_VERSION='3.11.174', OCR_VERSION='5.1.1';
   const OCR_SOURCES=[
     {name:'jsDelivr',worker:'https://cdn.jsdelivr.net/npm/tesseract.js@'+OCR_VERSION+'/dist/worker.min.js',core:'https://cdn.jsdelivr.net/npm/tesseract.js-core@'+OCR_VERSION,lang:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'},
-    {name:'unpkg',worker:'https://unpkg.com/tesseract.js@'+OCR_VERSION+'/dist/worker.min.js',core:'https://unpkg.com/tesseract.js-core@'+OCR_VERSION,lang:'https://tessdata.projectnaptha.com/4.0.0'}
+    {name:'unpkg',worker:'https://unpkg.com/tesseract.js@'+OCR_VERSION+'/dist/worker.min.js',core:'https://unpkg.com/tesseract.js-core@'+OCR_VERSION,lang:'https://unpkg.com/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'}
   ];
   function errorText(e){return e?.message||String(e)}
   function bounded(promise,ms,label){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' — quá thời gian chờ')),ms)})]).finally(()=>clearTimeout(timer))}
