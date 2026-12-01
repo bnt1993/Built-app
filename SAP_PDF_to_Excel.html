@@ -43,7 +43,7 @@
       <div class="actions"><div class="actionsleft"><input class="search" type="search" id="filterText" placeholder="🔎 Tìm số chứng từ, PO, mã vật tư..." aria-label="Tìm kiếm kết quả" /><select class="control" id="statusFilter" style="width:153px"><option value="all">Tất cả trạng thái</option><option value="review">Cần kiểm tra</option><option value="ok">Đã nhận diện</option></select></div><div class="actionsright"><button id="demoBtn" class="btn soft" type="button">Xem dữ liệu mẫu</button><button id="clearRowsBtn" class="btn" type="button">Xóa kết quả</button><button id="exportBtn" class="btn primary" type="button" disabled>⬇ Xuất Excel .xlsx</button></div></div>
       <div class="tabbar"><button class="tab active" data-tab="table" type="button">Danh sách chứng từ</button><button class="tab" data-tab="inspect" type="button">Xem bản gốc & văn bản OCR</button></div>
       <section id="tablePanel">
-        <div class="tablewrap" id="tableWrap"><table class="datatable"><thead><tr><th>STT</th><th>Trạng thái</th><th>Số chứng từ (No.)</th><th>Ngày chứng từ</th><th>Purchase Order</th><th>Plant</th><th>Vendor</th><th>Tên nhà cung cấp</th><th>Delivery Note</th><th>Ngày giao hàng</th><th>Nhóm mua</th><th>Dòng hàng</th><th>Mã vật tư</th><th>Mô tả vật tư</th><th>Số lượng (nguyên bản)</th><th>Đơn vị</th><th>Tên tệp</th><th>Trang</th><th>Ghi chú</th><th>Thao tác</th></tr></thead><tbody id="rowsBody"></tbody></table><div id="emptyMessage" class="empty"><div class="empticon">📋</div><strong>Chưa có kết quả</strong><p>Chọn một hoặc nhiều PDF ở bên trái, sau đó nhấn <b>Quét và trích xuất</b>. Bạn cũng có thể thử với dữ liệu ví dụ.</p></div></div>
+        <div class="tablewrap" id="tableWrap"><table class="datatable"><thead><tr><th>STT</th><th>Trạng thái</th><th>Số chứng từ (No.)</th><th>Ngày chứng từ</th><th>Loại chứng từ</th><th>Purchase Order</th><th>Plant</th><th>Vendor</th><th>Tên nhà cung cấp</th><th>Delivery Note</th><th>Ngày giao hàng</th><th>Nhóm mua</th><th>Dòng hàng</th><th>Mã vật tư</th><th>Mô tả vật tư</th><th>Vị trí Bin</th><th>Số lượng (nguyên bản)</th><th>Đơn vị</th><th>Tên tệp</th><th>Trang</th><th>Ghi chú</th><th>Thao tác</th></tr></thead><tbody id="rowsBody"></tbody></table><div id="emptyMessage" class="empty"><div class="empticon">📋</div><strong>Chưa có kết quả</strong><p>Chọn một hoặc nhiều PDF ở bên trái, sau đó nhấn <b>Quét và trích xuất</b>. Bạn cũng có thể thử với dữ liệu ví dụ.</p></div></div>
         <div class="foothelp">Kéo ngang để xem các cột. Nhấp vào một hàng để xem văn bản và bản gốc. Mã số được giữ dạng văn bản để không mất số 0 ở đầu.</div>
       </section>
       <section id="inspectPanel" hidden>
@@ -59,8 +59,8 @@
 'use strict';
 (function(){
   const $ = id=>document.getElementById(id);
-  const fields = ['receipt','receiptDate','po','plant','vendor','vendorName','delivery','deliveryDate','purchaseGroup','item','material','description','quantity','unit','fileName','page','note'];
-  const fieldTitles = ['Số chứng từ','Ngày chứng từ','Purchase Order','Plant','Vendor','Tên nhà cung cấp','Delivery Note','Ngày giao hàng','Nhóm mua','Dòng hàng','Mã vật tư','Mô tả vật tư','Số lượng (nguyên bản)','Đơn vị','Tên tệp','Trang','Ghi chú'];
+  const fields = ['receipt','receiptDate','documentType','po','plant','vendor','vendorName','delivery','deliveryDate','purchaseGroup','item','material','description','bin','quantity','unit','fileName','page','note'];
+  const fieldTitles = ['Số chứng từ','Ngày chứng từ','Loại chứng từ','Purchase Order','Plant','Vendor','Tên nhà cung cấp','Delivery Note','Ngày giao hàng','Nhóm mua','Dòng hàng','Mã vật tư','Mô tả vật tư','Vị trí Bin','Số lượng (nguyên bản)','Đơn vị','Tên tệp','Trang','Ghi chú'];
   const state={files:[],rows:[],sources:new Map(),selected:null,active:'table',busy:false,abort:false,ocrWorker:null,nextId:1};
   const escapeHtml=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('show'),3600)}
@@ -123,9 +123,13 @@
   function grab(text,re){const m=text.match(re);return m?clean(m[1]||''):''}
   function labeled(lines,pat,stop){for(let i=0;i<lines.length;i++){const line=lines[i],m=line.match(pat);if(m){let val=clean(line.slice(m.index+m[0].length));if(!val&&i+1<lines.length)val=clean(lines[i+1]);if(stop)val=clean(val.split(stop)[0]);return val}}return ''}
   function cleanDate(d){return String(d||'').replace(/\//g,'.').replace(/\s/g,'')}
+  function isReturn(r){return r.documentType==='RETURN DELIVERY SLIP'}
+  function needsReview(r){return !r.receipt||(!isReturn(r)&&!r.po)||!r.material||!r.quantity||(isReturn(r)&&!r.bin)}
   function parseData(input,meta){
     const text=normalize(input),lines=text.split(/\n/).map(clean).filter(Boolean),flat=lines.join('  ');
-    const base={receipt:'',receiptDate:'',po:'',plant:'',vendor:'',vendorName:'',delivery:'',deliveryDate:'',purchaseGroup:'',item:'',material:'',description:'',quantity:'',unit:'',fileName:meta.fileName||'',page:String(meta.page||''),note:''};
+    const compact=text.toUpperCase().replace(/[^A-Z]/g,'');
+    const documentType=compact.includes('RETURNDELIVERYSLIP')?'RETURN DELIVERY SLIP':compact.includes('GOODSRECEIPTSLIP')?'GOODS RECEIPT SLIP':'';
+    const base={receipt:'',receiptDate:'',documentType,po:'',plant:'',vendor:'',vendorName:'',delivery:'',deliveryDate:'',purchaseGroup:'',item:'',material:'',description:'',bin:'',quantity:'',unit:'',fileName:meta.fileName||'',page:String(meta.page||''),note:''};
     // Search labeled values first: never treat dates as plain identifiers.
     const headNo=flat.match(/\bNo\.?\s*[:#]?\s*([0-9OIl|]{8,13})\s*[/\s]+\s*(\d{2}[./]\d{2}[./]\d{4})/i);
     if(headNo){base.receipt=headNo[1].replace(/[O]/g,'0').replace(/[Il|]/g,'1');base.receiptDate=cleanDate(headNo[2])}
@@ -134,11 +138,11 @@
     base.plant=grab(flat,/\bPlant\s*[:.]?\s*(\d{3,5})\b/i);
     base.vendor=grab(flat,/\bVendor\s*[:.]?\s*(\d{7,12})\b/i);
     base.po=grab(flat,/\b(?:Purchase\s*order|Purch\.?\s*order|P\.?O\.?)\s*[:.]?\s*(\d{8,12}(?:\s*[-/]\s*\d{1,5})?)/i).replace(/\s+/g,'');
-    base.delivery=grab(flat,/\bDelivery\s*note\s*:?\s*([A-Z0-9\-/]{2,25})/i);
+    base.delivery=grab(flat,/\bDelivery\s*note(?!\s*date)\s*:?\s*([A-Z0-9/-]*\d[A-Z0-9/-]*)\b/i);
     base.deliveryDate=cleanDate(grab(flat,/\bDelivery\s*note\s*date\s*:?\s*(\d{2}[./]\d{2}[./]\d{4})/i));
     base.purchaseGroup=grab(flat,/\bPurch\.?\s*group\s*:?\s*(\d{2,5})\b/i);
     let nm=labeled(lines,/\bName\s*:?/i,/\b(?:Header|Purchase|Vendor|Plant|Delivery)\b/i);
-    if(nm&&nm.length<95)base.vendorName=nm;
+    if(nm&&nm.length<95&&!/^(?:Header|Purchase|Delivery|Vendor|Plant|Bill|Purch\.)\b/i.test(nm))base.vendorName=nm;
     // The same document can contain multiple line items; restrict material extraction to item blocks.
     const starts=[];
     for(let i=0;i<lines.length;i++){
@@ -152,6 +156,11 @@
       const start=starts[j],end=starts[j+1]?.index??Math.min(lines.length,start.index+9);
       const chunk=lines.slice(start.index,end),chunkText=chunk.join(' '),item={...base,item:start.item};
       item.material=grab(chunkText,/(?:^|\s)(?:K\s+)?(\d{8,12})\b/);
+      item.bin=grab(chunkText,/\bFixed\s*bin\s*[:.]?\s*([0-9OIl|]{4,10})\b/i).replace(/O/gi,'0').replace(/[Il|]/g,'1');
+      if(isReturn(item)){
+        const first=chunk[0].match(/^\d{4}\s+(?:K\s+)?(\d{8,12})\s*(.*)$/);
+        if(first){item.material=first[1];item.description=clean(first[2])}
+      }
       const qt=chunkText.match(/\b(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s*(L|KG|G|EA|PC|PCS|ST|M2|M3|M|SET|BOX)\b/i);
       if(qt){item.quantity=qt[1];item.unit=qt[2].toUpperCase()}
       const descriptions=[];
@@ -160,7 +169,7 @@
         cand=clean(cand);
         if(cand&&/[a-zA-ZÀ-ỹ]/.test(cand)&&!/^Hao\s*[\/]?\s*/i.test(cand)&&!/^QUYEN VAN,/i.test(cand))descriptions.push(cand);
       }
-      item.description=descriptions[0]||'';
+      item.description=item.description||descriptions[0]||'';
       parts.push(item);
     }
     if(!parts.length){
@@ -172,7 +181,7 @@
       if(qty){base.quantity=qty[1];base.unit=qty[2].toUpperCase()}
       parts.push(base);
     }
-    return parts.map(x=>({...x,needsReview:(!x.receipt||!x.po||!x.material||!x.quantity),rawText:text}));
+    return parts.map(x=>({...x,needsReview:needsReview(x),rawText:text}));
   }
   function addParsed(raw,meta,preview){const data=parseData(raw,meta),key=meta.fileName+'::'+meta.page;state.sources.set(key,{rawText:raw,preview:preview||null,fileName:meta.fileName,page:meta.page});for(const row of data){const existing=state.rows.find(r=>r.fileName===row.fileName&&r.page===row.page&&r.item===row.item);if(existing){Object.assign(existing,row);existing.sourceKey=key}else{state.rows.push({...row,_id:state.nextId++,sourceKey:key})}}return data.length}
   function renderText(items){const buckets=[];for(const item of items){if(!item.str||!item.str.trim())continue;const t=item.transform||[],x=Number(t[4])||0,y=Number(t[5])||0;let line=buckets.find(b=>Math.abs(b.y-y)<3.3);if(!line){line={y,parts:[]};buckets.push(line)}line.parts.push({x,str:item.str})}buckets.sort((a,b)=>b.y-a.y);return buckets.map(b=>b.parts.sort((a,c)=>a.x-c.x).map(p=>p.str).join(' ').replace(/\s{2,}/g,'  ')).join('\n')}
@@ -187,7 +196,7 @@
       return text;
     }catch(e){if(state.ocrWorker===handle)state.ocrWorker=null;await stopOcr(handle);throw e}finally{handle.setReject(null)}
   }
-  function extractionScore(text,meta){if(!text.trim())return 0;const rows=parseData(text,meta);return Math.max(0,...rows.map(r=>[r.receipt,r.po,r.material,r.quantity].filter(Boolean).length))}
+  function extractionScore(text,meta){if(!text.trim())return 0;const rows=parseData(text,meta);return Math.max(0,...rows.map(r=>[r.receipt,isReturn(r)?r.bin:r.po,r.material,r.quantity].filter(Boolean).length))}
   async function scanPdf(file,fi,totalRef){
     await requirePdf();const doc=await bounded(pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true,isEvalSupported:false}).promise,45000,'Mở PDF');
     const max=$('pageMode').value==='first'?1:doc.numPages,mode=$('scanMode').value;let found=0;
@@ -235,7 +244,7 @@
   function filterRows(){const q=$('filterText').value.trim().toLocaleLowerCase('vi'),st=$('statusFilter').value;return state.rows.filter(r=>(st==='all'||(st==='review'&&r.needsReview)||(st==='ok'&&!r.needsReview))&&(!q||fields.some(k=>String(r[k]||'').toLocaleLowerCase('vi').includes(q))))}
   function renderTable(){let review=state.rows.filter(r=>r.needsReview).length;$('rowsCount').textContent=state.rows.length;$('reviewCount').textContent=review;$('exportBtn').disabled=!filterRows().length;const rows=filterRows();$('emptyMessage').style.display=rows.length?'none':'block';$('rowsBody').innerHTML=rows.map((r,i)=>'<tr data-id="'+r._id+'" class="'+(r._id===state.selected?'active':'')+'"><td>'+(i+1)+'</td><td><span class="status '+(r.needsReview?'check':'')+'">'+(r.needsReview?'⚠ Cần kiểm tra':'✓ Đã nhận diện')+'</span></td>'+fields.map(f=>'<td data-col="'+f+'"><input class="cell" data-key="'+f+'" data-id="'+r._id+'" value="'+escapeHtml(r[f])+'" aria-label="'+escapeHtml(f)+'" spellcheck="false" /></td>').join('')+'<td><button class="btn small danger" data-delete="'+r._id+'" title="Xóa dòng">✕</button></td></tr>').join('')}
   $('rowsBody').addEventListener('focusin',e=>{const tr=e.target.closest('tr[data-id]');if(tr)selectRow(Number(tr.dataset.id),false)});
-  $('rowsBody').addEventListener('input',e=>{if(!e.target.matches('.cell'))return;const r=state.rows.find(r=>r._id===Number(e.target.dataset.id));if(!r)return;r[e.target.dataset.key]=e.target.value;r.needsReview=!r.receipt||!r.po||!r.material||!r.quantity;$('reviewCount').textContent=state.rows.filter(x=>x.needsReview).length;const badge=e.target.closest('tr').querySelector('.status');if(badge){badge.textContent=r.needsReview?'⚠ Cần kiểm tra':'✓ Đã nhận diện';badge.className='status'+(r.needsReview?' check':'')}});
+  $('rowsBody').addEventListener('input',e=>{if(!e.target.matches('.cell'))return;const r=state.rows.find(r=>r._id===Number(e.target.dataset.id));if(!r)return;r[e.target.dataset.key]=e.target.value;r.needsReview=needsReview(r);$('reviewCount').textContent=state.rows.filter(x=>x.needsReview).length;const badge=e.target.closest('tr').querySelector('.status');if(badge){badge.textContent=r.needsReview?'⚠ Cần kiểm tra':'✓ Đã nhận diện';badge.className='status'+(r.needsReview?' check':'')}});
   $('rowsBody').addEventListener('click',e=>{const del=e.target.closest('[data-delete]');if(del){const id=Number(del.dataset.delete);state.rows=state.rows.filter(r=>r._id!==id);if(state.selected===id)state.selected=null;renderTable();updateInspect();return}const tr=e.target.closest('tr[data-id]');if(tr)selectRow(Number(tr.dataset.id),false)});
   function selectRow(id,rerender=true){state.selected=id;if(rerender)renderTable();else{for(const tr of $('rowsBody').querySelectorAll('tr[data-id]'))tr.classList.toggle('active',Number(tr.dataset.id)===id)}updateInspect()}
   function updateInspect(){const row=state.rows.find(r=>r._id===state.selected);const source=row?state.sources.get(row.sourceKey):null;$('previewName').textContent=row?'· '+row.fileName+' / trang '+row.page:'';$('rawText').value=source?.rawText||row?.rawText||'';$('sourceHint').textContent=row?'Đang sửa dòng số '+row._id:'Dán văn bản để nhận diện';const area=$('previewArea');area.replaceChildren();if(source?.preview){const img=new Image();img.alt='Trang chứng từ gốc';img.src=source.preview;area.appendChild(img)}else{const p=document.createElement('p');p.textContent='Chưa có ảnh xem trước cho dòng này.';area.appendChild(p)}}
@@ -263,7 +272,7 @@
   const encoder=new TextEncoder();
   function xml(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'')}
   function col(n){let v='';for(n++;n;n=Math.floor((n-1)/26))v=String.fromCharCode(65+(n-1)%26)+v;return v}
-  function makeSheet(rows){const maxCol=rows[0].length, widths=[9,18,18,20,12,18,36,18,18,13,13,20,36,23,12,34,9,28,16];const cols='<cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>';
+  function makeSheet(rows){const maxCol=rows[0].length, widths=[9,18,18,18,28,20,12,18,36,18,18,13,13,20,36,16,23,12,34,9,28];const cols='<cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>';
     const body=rows.map((row,ri)=>'<row r="'+(ri+1)+'"'+(ri===0?' ht="29" customHeight="1"':'')+'>'+row.map((value,ci)=>{const x=xml(value),ref=col(ci)+(ri+1);return '<c r="'+ref+'" t="inlineStr" s="'+(ri===0?1:ri%2?0:2)+'"><is><t xml:space="preserve">'+x+'</t></is></c>'}).join('')+'</row>').join('');
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/>'+cols+'<sheetData>'+body+'</sheetData><autoFilter ref="A1:'+col(maxCol-1)+rows.length+'"/><pageMargins left="0.35" right="0.35" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>'}
   function crc32(data){let crc=0xffffffff;for(let i=0;i<data.length;i++){crc^=data[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}return (crc^0xffffffff)>>>0}
@@ -275,11 +284,11 @@
   function exportXlsx(){const data=$('exportFiltered').checked?filterRows():state.rows;if(!data.length){toast('Chưa có dữ liệu để xuất.');return}
      // Status is calculated at export time, including any edited fields.
      const headers=['STT','Trạng thái',...fieldTitles];const grid=[headers,...data.map((r,i)=>[String(i+1),r.needsReview?'Cần kiểm tra':'Đã nhận diện',...fields.map(k=>String(r[k]??''))])];
-     const sheets=[{name:'Danh sách phiếu nhập',data:grid}];
+     const sheets=[{name:'Danh sách chứng từ',data:grid}];
      const paths={
        '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
        '_rels/.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-       'xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Danh sách phiếu nhập" sheetId="1" r:id="rId1"/></sheets></workbook>',
+       'xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Danh sách chứng từ" sheetId="1" r:id="rId1"/></sheets></workbook>',
        'xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
        'xl/styles.xml':'<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><color rgb="FF263B57"/><name val="Aptos"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Aptos"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF174F9D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F7FC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFill="1" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
        'xl/worksheets/sheet1.xml':makeSheet(grid)
