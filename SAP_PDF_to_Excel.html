@@ -140,7 +140,7 @@
     base.po=grab(flat,/\b(?:Purchase\s*order|Purch\.?\s*order|P\.?O\.?)\s*[:.]?\s*(\d{8,12}(?:\s*[-/]\s*\d{1,5})?)/i).replace(/\s+/g,'');
     base.delivery=grab(flat,/\bDelivery\s*note(?!\s*date)\s*:?\s*([A-Z0-9/-]*\d[A-Z0-9/-]*)\b/i);
     base.deliveryDate=cleanDate(grab(flat,/\bDelivery\s*note\s*date\s*:?\s*(\d{2}[./]\d{2}[./]\d{4})/i));
-    base.purchaseGroup=grab(flat,/\bPurch\.?\s*group\s*:?\s*(\d{2,5})\b/i);
+    base.purchaseGroup=grab(text,/\bPurch\.?\s*group[ \t]*:?[ \t]*(\d{2,5})\b/i);
     let nm=labeled(lines,/\bName\s*:?/i,/\b(?:Header|Purchase|Vendor|Plant|Delivery)\b/i);
     if(nm&&nm.length<95&&!/^(?:Header|Purchase|Delivery|Vendor|Plant|Bill|Purch\.)\b/i.test(nm))base.vendorName=nm;
     // The same document can contain multiple line items; restrict material extraction to item blocks.
