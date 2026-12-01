@@ -14,7 +14,7 @@
 <body>
 <div class="shell">
   <header class="top"><div class="identity"><div class="logo">R</div><div><h1>ReceiptScan <span style="font-size:12px;color:#8295ae;font-weight:500">/ SAP</span></h1><p class="subtitle">Công cụ lấy số chứng từ SAP → Excel</p></div></div><div class="topbadge"><span class="dot"></span> Xử lý tại trình duyệt · Không cần Python</div></header>
-  <section class="hero"><div><h2>Quét số chứng từ SAP</h2><p>Chỉ lấy dãy 10 chữ số sau No. trên phiếu SAP, xuất Excel một cột số chứng từ.</p></div><div class="symbol">▤ → ▦</div></section>
+  <section class="hero"><div><h2>Quét số chứng từ SAP</h2><p>Lấy số chứng từ 10 chữ số và ngày ngay sau No. trên phiếu SAP, xuất Excel hai cột.</p></div><div class="symbol">▤ → ▦</div></section>
   <div class="layout">
    <aside class="pane side">
      <div class="cardhead"><h2>01 · Tải chứng từ</h2></div>
@@ -41,10 +41,10 @@
     <div class="maininner">
       <div class="stats"><div class="stat"><span>Số tệp đã chọn</span><strong id="filesCount">0</strong></div><div class="stat"><span>Dòng dữ liệu</span><strong id="rowsCount">0</strong></div><div class="stat"><span>Cần kiểm tra</span><strong id="reviewCount">0</strong></div></div>
       <div class="notice" id="warningBox" role="status"></div>
-      <div class="actions"><div class="actionsleft"><input class="search" type="search" id="filterText" placeholder="🔎 Tìm số chứng từ..." aria-label="Tìm kiếm kết quả" /><select class="control" id="statusFilter" style="width:153px"><option value="all">Tất cả trạng thái</option><option value="review">Cần kiểm tra</option><option value="ok">Đã nhận diện</option></select></div><div class="actionsright"><button id="clearRowsBtn" class="btn" type="button">Xóa kết quả</button><button id="exportBtn" class="btn primary" type="button" disabled>⬇ Xuất Excel .xlsx</button></div></div>
+      <div class="actions"><div class="actionsleft"><input class="search" type="search" id="filterText" placeholder="🔎 Tìm số chứng từ, ngày..." aria-label="Tìm kiếm kết quả" /><select class="control" id="statusFilter" style="width:153px"><option value="all">Tất cả trạng thái</option><option value="review">Cần kiểm tra</option><option value="ok">Đã nhận diện</option></select></div><div class="actionsright"><button id="clearRowsBtn" class="btn" type="button">Xóa kết quả</button><button id="exportBtn" class="btn primary" type="button" disabled>⬇ Xuất Excel .xlsx</button></div></div>
       <div class="tabbar"><button class="tab active" data-tab="table" type="button">Danh sách chứng từ</button><button class="tab" data-tab="inspect" type="button">Xem bản gốc & văn bản OCR</button></div>
       <section id="tablePanel">
-        <div class="tablewrap" id="tableWrap"><table class="datatable"><thead><tr><th>STT</th><th>Trạng thái</th><th>Số chứng từ (No.)</th><th>Tên tệp</th><th>Trang</th><th>Thao tác</th></tr></thead><tbody id="rowsBody"></tbody></table><div id="emptyMessage" class="empty"><div class="empticon">📋</div><strong>Chưa có kết quả</strong><p>Chọn một hoặc nhiều PDF ở bên trái, sau đó nhấn <b>Quét và trích xuất</b>.</p></div></div>
+        <div class="tablewrap" id="tableWrap"><table class="datatable"><thead><tr><th>STT</th><th>Trạng thái</th><th>Số chứng từ (No.)</th><th>Ngày chứng từ</th><th>Tên tệp</th><th>Trang</th><th>Thao tác</th></tr></thead><tbody id="rowsBody"></tbody></table><div id="emptyMessage" class="empty"><div class="empticon">📋</div><strong>Chưa có kết quả</strong><p>Chọn một hoặc nhiều PDF ở bên trái, sau đó nhấn <b>Quét và trích xuất</b>.</p></div></div>
         <div class="foothelp">Kéo ngang để xem các cột. Nhấp vào một hàng để xem văn bản và bản gốc. Mã số được giữ dạng văn bản để không mất số 0 ở đầu.</div>
       </section>
       <section id="inspectPanel" hidden>
@@ -60,8 +60,8 @@
 'use strict';
 (function(){
   const $ = id=>document.getElementById(id);
-  const fields = ['receipt','fileName','page'];
-  const fieldTitles = ['Số chứng từ','Tên tệp','Trang'];
+  const fields = ['receipt','receiptDate','fileName','page'];
+  const fieldTitles = ['Số chứng từ','Ngày chứng từ','Tên tệp','Trang'];
   const state={files:[],rows:[],sources:new Map(),selected:null,active:'table',busy:false,abort:false,ocrWorker:null,nextId:1};
   const escapeHtml=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('show'),3600)}
@@ -124,12 +124,17 @@
   function grab(text,re){const m=text.match(re);return m?clean(m[1]||''):''}
   function labeled(lines,pat,stop){for(let i=0;i<lines.length;i++){const line=lines[i],m=line.match(pat);if(m){let val=clean(line.slice(m.index+m[0].length));if(!val&&i+1<lines.length)val=clean(lines[i+1]);if(stop)val=clean(val.split(stop)[0]);return val}}return ''}
   function cleanDate(d){return String(d||'').replace(/\//g,'.').replace(/\s/g,'')}
-  function needsReview(r){return !/^\d{10}$/.test(r.receipt)}
+  function validDate(value){const m=String(value||'').match(/^(\d{2})\.(\d{2})\.(\d{4})$/);if(!m)return false;const d=new Date(Date.UTC(+m[3],+m[2]-1,+m[1]));return d.getUTCFullYear()===+m[3]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[1]}
+  function needsReview(r){return !/^\d{10}$/.test(r.receipt)||!validDate(r.receiptDate)}
   function parseData(input,meta){
     const text=normalize(input);
     const match=text.match(/(?:^|[\s:])N\s*[oO0]\s*\.?\s*[:#]?\s*([0-9OoIl|](?:[ \t]*[0-9OoIl|]){9})(?![ \t]*[0-9OoIl|])/im);
     const receipt=match?match[1].replace(/[ \t]/g,'').replace(/[Oo]/g,'0').replace(/[Il|]/g,'1'):'';
-    const row={receipt,fileName:meta.fileName||'',page:String(meta.page||''),item:'',rawText:text};
+    const tail=match?text.slice(match.index+match[0].length):'';
+    const dm=tail.match(/^\s*\/?\s*(\d{2})\s*[./-]\s*(\d{2})\s*[./-]\s*(\d{4})(?!\d)/);
+    const candidate=dm?dm.slice(1).join('.'):'';
+    const receiptDate=validDate(candidate)?candidate:'';
+    const row={receipt,receiptDate,fileName:meta.fileName||'',page:String(meta.page||''),item:'',rawText:text};
     return [{...row,needsReview:needsReview(row)}];
   }
   function addParsed(raw,meta,preview){const data=parseData(raw,meta),key=meta.fileName+'::'+meta.page;state.sources.set(key,{rawText:raw,preview:preview||null,fileName:meta.fileName,page:meta.page});for(const row of data){const existing=state.rows.find(r=>r.fileName===row.fileName&&r.page===row.page&&r.item===row.item);if(existing){Object.assign(existing,row);existing.sourceKey=key}else{state.rows.push({...row,_id:state.nextId++,sourceKey:key})}}return data.length}
@@ -145,7 +150,7 @@
       return text;
     }catch(e){if(state.ocrWorker===handle)state.ocrWorker=null;await stopOcr(handle);throw e}finally{handle.setReject(null)}
   }
-  function extractionScore(text,meta){return parseData(text,meta)[0].receipt?4:0}
+  function extractionScore(text,meta){const r=parseData(text,meta)[0];return r.receipt?(r.receiptDate?4:2):0}
   async function scanPdf(file,fi,totalRef){
     await requirePdf();const doc=await bounded(pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true,isEvalSupported:false}).promise,45000,'Mở PDF');
     const max=$('pageMode').value==='first'?1:doc.numPages,mode=$('scanMode').value;let found=0;
@@ -189,7 +194,7 @@
      const ref={done:0,total,issues:failed};setProgress(0,total,'Chuẩn bị quét...');for(const obj of fi){if(state.abort)break;const before=ref.done;try{if(obj.loadError)throw obj.loadError;if(/\.pdf$/i.test(obj.f.name))await scanPdf(obj.f,0,ref);else await scanImage(obj.f,ref)}catch(e){failed.push(obj.f.name+': '+(e?.message||String(e)));ref.done=Math.min(total,before+obj.n);setProgress(Math.min(ref.done,total),total,'Lỗi khi xử lý '+obj.f.name)}renderTable()}
      if($('combinePages').checked)combinePages();renderTable();if(state.rows.length){selectRow(state.rows[0]._id);toast((state.abort?'Đã dừng quét. ':'')+'Bảng hiện có '+state.rows.length+' dòng. Hãy kiểm tra dữ liệu trước khi xuất Excel.')}else toast(state.abort?'Đã dừng quét.':'Không tìm được dữ liệu. Xem thông báo lỗi và thử lại.');if(failed.length)warning('Một số tệp không đọc được: '+failed.slice(0,3).join(' | ')+(failed.length>3?' ...':''));
    }catch(e){console.error(e);warning('Không thể quét: '+(e?.message||e)+'. Kiểm tra internet để tải thư viện PDF/OCR hoặc dán văn bản thủ công.')}finally{state.busy=false;$('scanBtn').disabled=false;$('cancelBtn').disabled=true;$('progressArea').hidden=true}}
-  function combinePages(){const seen=new Set();state.rows=state.rows.filter(r=>{if(!r.receipt)return true;if(seen.has(r.receipt))return false;seen.add(r.receipt);return true})}
+  function combinePages(){const seen=new Map();state.rows=state.rows.filter(r=>{if(!r.receipt)return true;const key=r.receipt+'|'+r.receiptDate;if(seen.has(key))return false;seen.set(key,r);return true});const complete=new Set(state.rows.filter(r=>validDate(r.receiptDate)).map(r=>r.receipt));state.rows=state.rows.filter(r=>r.receiptDate||!complete.has(r.receipt))}
   function filterRows(){const q=$('filterText').value.trim().toLocaleLowerCase('vi'),st=$('statusFilter').value;return state.rows.filter(r=>(st==='all'||(st==='review'&&r.needsReview)||(st==='ok'&&!r.needsReview))&&(!q||fields.some(k=>String(r[k]||'').toLocaleLowerCase('vi').includes(q))))}
   function renderTable(){let review=state.rows.filter(r=>r.needsReview).length;$('rowsCount').textContent=state.rows.length;$('reviewCount').textContent=review;$('exportBtn').disabled=!filterRows().length;const rows=filterRows();$('emptyMessage').style.display=rows.length?'none':'block';$('rowsBody').innerHTML=rows.map((r,i)=>'<tr data-id="'+r._id+'" class="'+(r._id===state.selected?'active':'')+'"><td>'+(i+1)+'</td><td><span class="status '+(r.needsReview?'check':'')+'">'+(r.needsReview?'⚠ Cần kiểm tra':'✓ Đã nhận diện')+'</span></td>'+fields.map(f=>'<td data-col="'+f+'"><input class="cell" data-key="'+f+'" data-id="'+r._id+'" value="'+escapeHtml(r[f])+'" aria-label="'+escapeHtml(f)+'" spellcheck="false" /></td>').join('')+'<td><button class="btn small danger" data-delete="'+r._id+'" title="Xóa dòng">✕</button></td></tr>').join('')}
   $('rowsBody').addEventListener('focusin',e=>{const tr=e.target.closest('tr[data-id]');if(tr)selectRow(Number(tr.dataset.id),false)});
@@ -207,7 +212,7 @@
   const encoder=new TextEncoder();
   function xml(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'')}
   function col(n){let v='';for(n++;n;n=Math.floor((n-1)/26))v=String.fromCharCode(65+(n-1)%26)+v;return v}
-  function makeSheet(rows){const maxCol=rows[0].length, widths=[24];const cols='<cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>';
+  function makeSheet(rows){const maxCol=rows[0].length, widths=[24,20];const cols='<cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>';
     const body=rows.map((row,ri)=>'<row r="'+(ri+1)+'"'+(ri===0?' ht="29" customHeight="1"':'')+'>'+row.map((value,ci)=>{const x=xml(value),ref=col(ci)+(ri+1);return '<c r="'+ref+'" t="inlineStr" s="'+(ri===0?1:ri%2?0:2)+'"><is><t xml:space="preserve">'+x+'</t></is></c>'}).join('')+'</row>').join('');
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/>'+cols+'<sheetData>'+body+'</sheetData><autoFilter ref="A1:'+col(maxCol-1)+rows.length+'"/><pageMargins left="0.35" right="0.35" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>'}
   function crc32(data){let crc=0xffffffff;for(let i=0;i<data.length;i++){crc^=data[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}return (crc^0xffffffff)>>>0}
@@ -218,7 +223,7 @@
    }const dirStart=offset;for(const part of directory)add(part);const dirSize=offset-dirStart;add([0x50,0x4b,5,6,...U16(0),...U16(0),...U16(directory.length),...U16(directory.length),...U32(dirSize),...U32(dirStart),...U16(0)]);return new Blob(chunks,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
   function exportXlsx(){const data=$('exportFiltered').checked?filterRows():state.rows;if(!data.length){toast('Chưa có dữ liệu để xuất.');return}
      // Status is calculated at export time, including any edited fields.
-     const headers=['Số chứng từ'];const grid=[headers,...Array.from(new Set(data.map(r=>r.receipt).filter(v=>/^\d{10}$/.test(v)))).map(v=>[v])];if(grid.length===1){toast('Chưa có số chứng từ hợp lệ để xuất.');return}
+     const headers=['Số chứng từ','Ngày chứng từ'];const unique=new Map();for(const r of data){if(!/^\d{10}$/.test(r.receipt))continue;const date=validDate(r.receiptDate)?r.receiptDate:'';unique.set(r.receipt+'|'+date,[r.receipt,date])}const grid=[headers,...unique.values()];if(grid.length===1){toast('Chưa có số chứng từ hợp lệ để xuất.');return}if(grid.slice(1).some(r=>!r[1])&&!confirm('Có chứng từ chưa nhận diện được ngày. Xuất với ô ngày để trống?'))return;
      const sheets=[{name:'Danh sách phiếu nhập',data:grid}];
      const paths={
        '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
