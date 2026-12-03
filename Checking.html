@@ -5188,7 +5188,7 @@ const CHECKING_SPLIT_MODE="main";
     function capNhatCardBmNo(dongData) {
       const card = document.getElementById("bm-no-card");
       const danhSach = document.getElementById("bm-no-list");
-      const chiSoBmNo=chiSoCotBmChinhXac();
+      const chiSoBmNo=chiSoCotBmChinhXac(false);
       const giaTri = chiSoBmNo >= 0 ? String(dongData[chiSoBmNo] ?? "").trim() : "";
       const maBmNo = giaTri.split(/[,\n;|]+/).map(value => value.trim()).filter(Boolean);
 
@@ -5513,13 +5513,19 @@ const CHECKING_SPLIT_MODE="main";
     }
 
     // BM comes from a named source column. No index fallback to unrelated fields.
-    function chiSoCotBmChinhXac() {
+    function chiSoCotBmChinhXac(allowLegacy=true) {
       const aliases=["BM No","BM No.","BM Number","BM Code","BM",
         "B/M No","B.M. No","BM Material","BM Material No","Mã BM","Mã số BM"];
       const normalize=name=>chuanHoaTimKiem(name).replace(/[^a-z0-9]/g,"");
       const accepted=new Set(aliases.map(normalize));
-      const candidates=tieuDeCot.map((name,index)=>({name:normalize(name),index}))
-        .filter(x=>accepted.has(x.name));
+      const primarySap=cotTheoTenTimKiem(["Material","Material Number","Material Code","SAP","SAP Code","Mã SAP","Mã vật tư"],0);
+      const columns=tieuDeCot.map((name,index)=>({name:normalize(name),index}));
+      let candidates=columns.filter(x=>accepted.has(x.name)&&x.index!==primarySap);
+      // Older stock exports label the BM reference as a secondary SAP/Material column.
+      if(!candidates.length&&allowLegacy){
+        const legacy=new Set(["Material","Material Number","Material Code","SAP","SAP Code","Mã SAP","Mã vật tư"].map(normalize));
+        candidates=columns.filter(x=>x.index>0&&x.index!==primarySap&&legacy.has(x.name));
+      }
       if(!candidates.length)return -1;
       if(candidates.length===1)return candidates[0].index;
       const sample=tatCaDuLieu.slice(1,Math.min(tatCaDuLieu.length,201));
@@ -7829,10 +7835,10 @@ const CHECKING_SPLIT_MODE="main";
       const chiSoBmNo=chiSoCotBmChinhXac();
       const chiSoPart=cotTheoTenTimKiem([
         "Part No","Part No.","Part Number","Part Nr","Part #",
-        "Part Code","Mã phụ tùng","Mã phụ kiện"
-      ],tieuDeCot.length>5?5:2);
+        "Part Code","MPN","Manufacturer Part Number","Manufacturer Part No","Mã phụ tùng","Mã phụ kiện"
+      ],-1);
       const chiSoSap=cotTheoTenTimKiem([
-        "Material","Material Number","SAP","SAP Code","Mã SAP","Mã vật tư"
+        "Material","Material Number","Material Code","SAP","SAP Code","Mã SAP","Mã vật tư"
       ],0);
       const chiSoMoTa=cotTheoTenTimKiem([
         "Material Description","Description","Mô tả","Mô tả vật tư"
@@ -7962,6 +7968,7 @@ const CHECKING_SPLIT_MODE="main";
       const compiledTerms=nhieuTuKhoa.map(keyword=>({keyword,
         hasDigit:/\d/.test(keyword),compact:keyword.replace(/[^a-z0-9]/g,"")}));
       const ganDung=document.getElementById("tim-gan-dung").checked;
+      const missingSearchColumn=cheDoTim==="bmno"?chiSoCotBmChinhXac()<0:cheDoTim==="part"?cotTheoTenTimKiem(["Part No","Part No.","Part Number","Part Nr","Part #","Part Code","MPN","Manufacturer Part Number","Manufacturer Part No","Mã phụ tùng","Mã phụ kiện"])<0:false;
       const truongTim = cheDoTim === "favorites" ? "all" : cheDoTim;
       if(rawQuery)ghiLichSuTimKiem(rawQuery,cheDoTim);
       const lanLocHienTai = ++soLanLocDuLieu;
@@ -7997,7 +8004,8 @@ const CHECKING_SPLIT_MODE="main";
         hienThiTrangHienTai();
         document.querySelector("#view-stock .table-wrapper").scrollTop = 0;
         document.getElementById("trang-thai-ban-ghi").textContent =
-          tuDien("records",{found:dinhDangSoLuong.format(ketQuaLoc.length), total:dinhDangSoLuong.format(duLieuTimKiem.length)});
+          missingSearchColumn&&rawQuery?(ngonNguHienTai==="en"?"Search column missing from stock data":"Dữ liệu tồn kho thiếu cột tìm kiếm đã chọn"):
+           tuDien("records",{found:dinhDangSoLuong.format(ketQuaLoc.length), total:dinhDangSoLuong.format(duLieuTimKiem.length)});
         capNhatTomTatDanhSachSap(danhSachSap);
 
       }
@@ -8177,7 +8185,7 @@ const CHECKING_SPLIT_MODE="main";
 
     function hienThiChiTiet(dongData) {
       let htmlChiTiet = "";
-      const chiSoBm=chiSoCotBmChinhXac();
+      const chiSoBm=chiSoCotBmChinhXac(false);
       for (let c = 0; c < tieuDeCot.length; c++) {
         if(c===chiSoBm)continue;
         // Column 0 is the primary SAP code. Legacy secondary SAP/Material
@@ -8195,8 +8203,8 @@ const CHECKING_SPLIT_MODE="main";
       // Keep Part No before Storage Bin regardless of their order in the source.
       const partIndex=cotTheoTenTimKiem([
         "Part No","Part No.","Part Number","Part Nr","Part #",
-        "Part Code","Mã phụ tùng","Mã phụ kiện"
-      ],tieuDeCot.length>5?5:2);
+        "Part Code","MPN","Manufacturer Part Number","Manufacturer Part No","Mã phụ tùng","Mã phụ kiện"
+      ],-1);
       const binIndex=tieuDeCot.findIndex(name=>
         ["storage bin","storagebin","vị trí lưu kho"].includes(String(name??"").trim().toLowerCase()));
       if(partIndex>=0&&binIndex>=0&&partIndex!==binIndex) {
@@ -10224,8 +10232,9 @@ const CHECKING_SPLIT_MODE="main";
       }
       setTimeout(batch,0);
     }
-    function goiYVatTu(query){const q=chuanHoaTimKiem(query).trim();if(q.length<2)return[];const exact=chiMucSap.get(chuanHoaMaSap(q).toLowerCase());if(exact?.length)return exact.slice(0,8);
-      const pool=smartIndex.tokens.get(q.slice(0,6))||duLieuTimKiem;const out=[];for(const r of pool){if(r.sap.includes(q)||r.desc.includes(q)||r.part.includes(q)||r.bmno.includes(q)){out.push(r);if(out.length>=8)break}}return out}
+    function goiYVatTu(query){const q=chuanHoaTimKiem(query).trim();if(q.length<2)return[];const scope=document.querySelector('input[name="truongTim"]:checked')?.value||"all";
+      const exact=(scope==="all"||scope==="sap")?chiMucSap.get(chuanHoaMaSap(q).toLowerCase()):null;if(exact?.length)return exact.slice(0,8);
+      const out=[];for(const r of duLieuTimKiem){if(scope==="favorites"&&!favoriteMaterials.has(chuanHoaMaSap(r.dong[0])))continue;if(khopTuKhoaVatTu(r,q,scope==="favorites"?"all":scope,false)){out.push(r);if(out.length>=8)break}}return out}
     function veGoiYVatTu(){const box=document.getElementById("smart-suggest"),input=document.getElementById("o-tim-kiem");if(!box||!smartIndex.ready)return;const rows=goiYVatTu(input.value);box.hidden=!rows.length;box.innerHTML=rows.map((r,i)=>'<button type="button" role="option" data-index="'+r.chiSo+'" aria-selected="false"><b>'+thoatHTML(chuanHoaMaSap(r.dong[0]))+'</b><span>'+thoatHTML(String(r.dong[1]||""))+'</span></button>').join("")}
     function chonGoiY(index){const r=tatCaDuLieu[index];if(!r)return;document.getElementById("o-tim-kiem").value=chuanHoaMaSap(r[0]);document.querySelector('input[name="truongTim"][value="sap"]').checked=true;document.getElementById("smart-suggest").hidden=true;locDuLieu();setTimeout(()=>{const el=document.querySelector('#than-bang tr[data-row-index="'+index+'"]');if(el)chonDong(index,el)},0)}
     function ghiDaXem(index){const row=tatCaDuLieu[index],sap=row?chuanHoaMaSap(row[0]):"";if(!sap)return;recentMaterials=[sap,...recentMaterials.filter(x=>x!==sap)].slice(0,10);ghiTuyChon(RECENT_KEY,JSON.stringify(recentMaterials));veRecentFavorite()}
