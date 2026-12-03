@@ -2939,7 +2939,7 @@ html[data-theme="dark"] #catalog-detail-dialog .detail-kpi-card>small{color:#a8b
 <th aria-sort="none" data-activity-sort="unit" scope="col"><button onclick="doiSapXepHoatDong('requests','unit')" type="button"><span data-i18n="requestUnit"></span><span aria-hidden="true" data-sort-arrow="">↕</span></button></th>
 <th aria-sort="none" data-activity-sort="qty" scope="col"><button onclick="doiSapXepHoatDong('requests','qty')" type="button"><span data-i18n="requestQty"></span><span aria-hidden="true" data-sort-arrow="">↕</span></button></th>
 <th aria-sort="none" data-activity-sort="requester" scope="col"><button onclick="doiSapXepHoatDong('requests','requester')" type="button"><span data-i18n="requestRequester">Người yêu cầu</span><span aria-hidden="true" data-sort-arrow="">↕</span></button></th>
-<th scope="col"><span data-i18n="searchHistoryAction"></span></th>
+<th scope="col">Status</th><th scope="col"><span data-i18n="searchHistoryAction"></span></th>
 </tr></thead><tbody id="request-rows"></tbody></table></div>
 <div class="activity-pagination" data-i18n-aria="activityPagination" role="group">
 <label><span data-i18n="catalogPageSize"></span><select id="request-page-size" onchange="doiSoDongHoatDong('requests',this.value)"><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label>
@@ -9755,7 +9755,7 @@ const CHECKING_SPLIT_MODE="main";
     let materialRequests=docBanGhiHoatDong(REQUESTS_KEY,500,row=>{
       if(typeof row.sap!=="string"||!row.sap.trim()||!Number.isFinite(Number(row.qty))||Number(row.qty)<=0)return null;
       return {id:row.id,time:row.time,sap:row.sap.trim(),name:String(row.name??""),stock:String(row.stock??""),
-        unit:["PC","CAR","ROL","M"].includes(String(row.unit??"").trim().toUpperCase())?String(row.unit).trim().toUpperCase():"PC",bin:String(row.bin??"").trim(),qty:Number(row.qty),requester:String(row.requester??"").trim()};
+        unit:["PC","CAR","ROL","M"].includes(String(row.unit??"").trim().toUpperCase())?String(row.unit).trim().toUpperCase():"PC",bin:String(row.bin??"").trim(),qty:Number(row.qty),status:row.status||"Pending",requester:String(row.requester??"").trim()};
     });
     let demDinhDanhHoatDong=0;
     function taoMaBanGhiHoatDong() {
@@ -9977,7 +9977,7 @@ const CHECKING_SPLIT_MODE="main";
       const target=event.target;if(target&&target.tagName==="BUTTON")return;
       event.preventDefault();xacNhanYeuCauVatTu();
     }
-    function xacNhanYeuCauVatTu(){if(requestRowIndex<0)return;const requester=document.getElementById("request-requester").value.trim();const row=tatCaDuLieu[requestRowIndex],qty=Number(document.getElementById("request-qty").value);if(!Number.isFinite(qty)||qty<=0){thongBaoMenuVatTu("requestInvalidQty");document.getElementById("request-qty").focus();return}const dc=cotYeuCau(["Material Description","Description","Mô tả","Mô tả vật tư"],1),sap=chuanHoaMaSap(row[0]),unit=document.getElementById("request-unit").value||"PC";materialRequests.unshift({id:taoMaBanGhiHoatDong(),time:Date.now(),requester,sap,name:String(row[dc]??"").trim(),stock:String(row[chiSoSoLuong]??"").trim(),unit,bin:viTriYeuCau(row),qty});materialRequests=materialRequests.slice(0,500);ghiTuyChon(REQUESTS_KEY,JSON.stringify(materialRequests));veYeuCauVatTu();const done=document.getElementById("request-done");if(done){done.textContent=tuDien("requestDone");done.hidden=false;}setTimeout(()=>dongYeuCauVatTu(),650);thongBaoMenuVatTu("requestSaved",{code:sap})}
+    function xacNhanYeuCauVatTu(){if(requestRowIndex<0)return;const requester=document.getElementById("request-requester").value.trim();const row=tatCaDuLieu[requestRowIndex],qty=Number(document.getElementById("request-qty").value);if(!Number.isFinite(qty)||qty<=0){thongBaoMenuVatTu("requestInvalidQty");document.getElementById("request-qty").focus();return}const dc=cotYeuCau(["Material Description","Description","Mô tả","Mô tả vật tư"],1),sap=chuanHoaMaSap(row[0]),unit=document.getElementById("request-unit").value||"PC";materialRequests.unshift({id:taoMaBanGhiHoatDong(),time:Date.now(),requester,sap,name:String(row[dc]??"").trim(),stock:String(row[chiSoSoLuong]??"").trim(),unit,bin:viTriYeuCau(row),qty,status:"Pending"});materialRequests=materialRequests.slice(0,500);ghiTuyChon(REQUESTS_KEY,JSON.stringify(materialRequests));veYeuCauVatTu();const done=document.getElementById("request-done");if(done){done.textContent=tuDien("requestDone");done.hidden=false;}setTimeout(()=>dongYeuCauVatTu(),650);thongBaoMenuVatTu("requestSaved",{code:sap})}
     function ngayYeuCau(time) {
       return ngayDiaPhuongISO(new Date(time));
     }
@@ -10013,7 +10013,7 @@ const CHECKING_SPLIT_MODE="main";
       capNhatDonViYeuCau();
       const rows=yeuCauDangLoc(),page=capNhatBangHoatDong("requests",rows,materialRequests.length);
       body.replaceChildren();
-      if(!page.length){dongTrongHoatDong(body,10,materialRequests.length?"activityNoResults":"requestEmpty");return}
+      if(!page.length){dongTrongHoatDong(body,11,materialRequests.length?"activityNoResults":"requestEmpty");return}
       const fragment=document.createDocumentFragment();
       for(const r of page){
         const tr=document.createElement("tr");taoOChonHoatDong(tr,"requests",r);
@@ -10024,12 +10024,14 @@ const CHECKING_SPLIT_MODE="main";
           if(i===3||i===6)td.className="activity-number";
           if(i===0)td.className="activity-time";if(i===1){td.className="activity-material request-sap-jump";td.tabIndex=0;td.title=ngonNguHienTai==="en"?"Double-click to open Stock lookup":"Nhấn đúp để mở Tra cứu tồn kho";td.addEventListener("dblclick",()=>traTonKhoTuDanhMuc(r.sap));td.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();traTonKhoTuDanhMuc(r.sap)}})}
         });
+        const statusCell=tr.insertCell();statusCell.textContent=r.status||"Pending";statusCell.style.color=({Pending:"#a16207",Received:"#15803d",Rejected:"#b91c1c",Transfered:"#2563eb"})[statusCell.textContent];statusCell.style.fontWeight="bold";
         const actions=tr.insertCell(),group=document.createElement("div");group.className="activity-row-actions";
-        group.appendChild(nutSuaYeuCau(r));group.appendChild(nutXoaHoatDong("requests",r));actions.appendChild(group);
+        if(!r.status||r.status==="Pending"){group.appendChild(nutSuaYeuCau(r));group.appendChild(nutXoaHoatDong("requests",r));}actions.appendChild(group);
         fragment.appendChild(tr);
       }
       body.appendChild(fragment);
     }
+    if(location.hostname==="127.0.0.1")setInterval(async()=>{try{const res=await fetch("/api/my-requests");if(!res.ok)return;const rows=await res.json();if(JSON.stringify(rows)!==JSON.stringify(materialRequests)){materialRequests=rows;if(tabHienTai==="requests")veYeuCauVatTu();}}catch(e){}},10000);
     function xoaLocYeuCau() {
       for(const id of ["request-search","request-from","request-to","request-unit-filter","request-bin-filter"])document.getElementById(id).value="";
       locBangHoatDong("requests");
