@@ -49,7 +49,7 @@ dialog::backdrop{background:#0008}
   .viewer-controls button,.tile-menu>summary,.actions .primary{min-height:40px}
   #homeApp{margin-left:auto}
 }
-</style></head><body>
+.sideicon{width:21px;min-width:21px;display:inline-grid;place-items:center;font-size:15px;line-height:1}.sidebtn.active .sideicon{transform:scale(1.05)}</style></head><body>
 <header class="top"><div><div class="brand">📦 Spare Parts Launchpad</div><div class="sub">SAP ECC · Spare Parts Applications</div></div><div class="right"><button class="btn" id="addBtn">＋ Thêm</button><button class="btn" id="historyBtn" aria-label="Lịch sử sử dụng">🕘</button><button class="btn" id="theme" aria-label="Đổi giao diện sáng tối" aria-pressed="false">◐</button></div></header>
 <div class="layout"><aside class="sidebar" id="sidebar" aria-label="Nhóm ứng dụng"></aside><main class="main"><section class="hero"><div><h1>Ứng dụng kho vật tư</h1><div style="color:var(--mut)">Quản lý tập trung các ứng dụng HTML.</div></div><input id="q" class="search" type="search" placeholder="Tìm ứng dụng · Ctrl+K" aria-label="Tìm ứng dụng"></section><div class="toolbar"><select id="sort" class="select" aria-label="Sắp xếp ứng dụng"><option value="default">Mặc định</option><option value="recent">Mở gần đây</option><option value="used">Dùng nhiều nhất</option><option value="name">Tên A-Z</option></select><button id="settings" class="toolbtn" aria-controls="settingsPanel" aria-expanded="false">⚙ Cài đặt</button><button id="exportApps" class="toolbtn">⬇ Xuất apps.js</button></div><p class="portal-note" id="configStatus"></p><p class="portal-note" id="portalStatus" role="status" hidden></p><section class="stats" id="stats"><div class="stat"><b id="napps">0</b><span>Ứng dụng</span></div><div class="stat"><b id="opens">0</b><span>Lượt mở</span></div><div class="stat"><b id="favs">0</b><span>Yêu thích</span></div><div class="stat"><b id="last">—</b><span>Mở gần nhất</span></div></section><section id="recentSec"><div class="section">🕘 Mở gần đây</div><div class="grid" id="recentGrid"></div></section><div class="section" id="sectionTitle">Tất cả ứng dụng</div><div class="grid" id="grid"></div><p id="empty" class="empty" role="status" hidden></p></main></div>
 <dialog class="modal" id="modal" aria-labelledby="viewerTitle">
@@ -70,7 +70,7 @@ dialog::backdrop{background:#0008}
     <iframe id="frame" title="Ứng dụng"></iframe>
   </div>
 </dialog>
-<dialog class="overlay" id="addOverlay" aria-labelledby="appEditorTitle"><div class="dialog"><h3 id="appEditorTitle">Thêm ứng dụng</h3><div class="formgrid"><div class="field"><label for="aName">Tên ứng dụng</label><input id="aName"></div><div class="field"><label for="aId">ID duy nhất</label><input id="aId"></div><div class="field"><label for="aPath">Đường dẫn HTML</label><input id="aPath" placeholder="Folder/App.html hoặc https://…"></div><div class="field"><label for="aGroup">Nhóm</label><input id="aGroup" placeholder="Báo cáo"></div></div><div class="field"><label for="aDesc">Mô tả</label><textarea id="aDesc" rows="2"></textarea></div><div class="field"><label for="aTags">Từ khóa, cách nhau bằng dấu phẩy</label><input id="aTags" placeholder="SAP, Inventory, Report"></div><div class="field"><label for="aVersion">Phiên bản</label><input id="aVersion" placeholder="1.0"></div><div class="field"><label for="aUpdated">Ngày cập nhật</label><input id="aUpdated" type="date"></div><div class="field"><label>Biểu tượng</label><div class="iconpicker" id="iconPicker"></div></div><div class="section">Xem trước</div><div class="grid" id="previewGrid"></div><div class="dialog-actions"><button class="soft closeAdd">Hủy</button><button class="primary" id="stageApp">Thêm vào Portal</button></div><div class="msg" id="addMsg" role="status"></div></div></dialog>
+<dialog class="overlay" id="addOverlay" aria-labelledby="appEditorTitle"><div class="dialog"><h3 id="appEditorTitle">Thêm ứng dụng</h3><div class="formgrid"><div class="field"><label for="aName">Tên ứng dụng</label><input id="aName"></div><div class="field"><label for="aId">ID duy nhất</label><input id="aId"></div><div class="field"><label for="aPath">Đường dẫn HTML</label><input id="aPath" placeholder="Folder/App.html, O:\Folder\App.html hoặc file:///O:/..."></div><div class="field"><label for="aGroup">Nhóm</label><input id="aGroup" placeholder="Báo cáo"></div></div><div class="field"><label for="aDesc">Mô tả</label><textarea id="aDesc" rows="2"></textarea></div><div class="field"><label for="aTags">Từ khóa, cách nhau bằng dấu phẩy</label><input id="aTags" placeholder="SAP, Inventory, Report"></div><div class="field"><label for="aVersion">Phiên bản</label><input id="aVersion" placeholder="1.0"></div><div class="field"><label for="aUpdated">Ngày cập nhật</label><input id="aUpdated" type="date"></div><div class="field"><label>Biểu tượng</label><div class="iconpicker" id="iconPicker"></div></div><div class="section">Xem trước</div><div class="grid" id="previewGrid"></div><div class="dialog-actions"><button class="soft closeAdd">Hủy</button><button class="primary" id="stageApp">Thêm vào Portal</button></div><div class="msg" id="addMsg" role="status"></div></div></dialog>
 <dialog class="overlay" id="histOverlay" aria-labelledby="historyTitle"><div class="dialog"><h3 id="historyTitle">Lịch sử sử dụng</h3><div id="historyList"></div><div class="dialog-actions"><button class="danger" id="clearHistory">Xóa lịch sử</button><button class="primary closeHist">Đóng</button></div></div></dialog>
 <dialog class="overlay" id="cmdOverlay" aria-labelledby="cmdInput"><div class="dialog cmd"><input id="cmdInput" type="search" aria-label="Tìm nhanh ứng dụng" placeholder="Tìm và Enter để mở..."><div id="cmdList"></div></div></dialog>
 <div class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle"><div class="settings-title"><b id="settingsTitle">Cài đặt Portal</b><button class="soft" id="settingsClose" aria-label="Đóng cài đặt">×</button></div><div class="field"><label for="viewMode">Giao diện card</label><select id="viewMode"><option value="normal">Tiêu chuẩn</option><option value="compact">Thu gọn</option><option value="large">Rộng</option></select></div><div class="field"><label for="columns">Số cột</label><select id="columns"><option value="auto">Tự động</option><option>2</option><option>3</option><option>4</option></select></div><div class="field"><label for="openMode">Cách mở mặc định</label><select id="openMode"><option value="portal">Trong Portal</option><option value="tab">Tab mới</option></select></div><div class="field"><label for="startup">Ứng dụng khởi động</label><select id="startup"><option value="">Không tự mở</option></select></div><label><input type="checkbox" id="showRecent"> Hiện Mở gần đây</label><br><label><input type="checkbox" id="showStats"> Hiện thống kê</label><div class="settings-actions"><button class="soft" id="importSettings">Khôi phục JSON</button><button class="soft" id="exportSettings">Sao lưu JSON</button></div><div class="settings-actions"><button class="soft" id="settingsReset">Về mặc định</button><button class="primary" id="settingsSave">✓ Lưu</button></div><input type="file" id="settingsFile" accept="application/json" hidden><div class="msg" id="settingsMsg" role="status"></div></div>
@@ -110,26 +110,29 @@ dialog::backdrop{background:#0008}
   }
 
   function resolvePath(value) {
-    const path = text(value).replace(/\\/g,"/");
+    let path = text(value).replace(/\\/g,"/");
     if (!path || /[\u0000-\u001f\u007f]/.test(path)) return null;
     try {
-      const external = /^https:\/\//i.test(path);
-      if (!external) {
-        if (/^(?:\/|\?|#|[a-z][a-z\d+.-]*:)/i.test(path)) return null;
-        const file = decodeURIComponent(path.split(/[?#]/,1)[0]);
-        if (!/\.html?$/i.test(file) || file.split("/").includes("..") || file.includes("\\")) return null;
-      }
+      if (/^[a-z]:\//i.test(path)) path = "file:///" + path;
+      const absoluteFile = /^file:\/\//i.test(path);
+      const https = /^https:\/\//i.test(path);
+      const explicitScheme = /^[a-z][a-z\d+.-]*:/i.test(path);
+      if (explicitScheme && !absoluteFile && !https) return null;
+      const rawFile = decodeURIComponent(path.split(/[?#]/,1)[0]);
+      if (!/\.html?$/i.test(rawFile)) return null;
       const url = new URL(path, localRoot);
-      if (external) return url.protocol === "https:" && !url.username && !url.password ?
-        {path:url.href,url,external:true} : null;
+      if (https) return url.protocol === "https:" && !url.username && !url.password ?
+        {path:url.href,url,external:true,fileExternal:false} : null;
+      if (absoluteFile) return url.protocol === "file:" ?
+        {path:url.href,url,external:false,fileExternal:true} : null;
+      if (rawFile.split("/").includes("..") || rawFile.includes("\\")) return null;
       if (!["file:","http:","https:"].includes(url.protocol) || url.origin !== localRoot.origin ||
           !decodeURIComponent(url.pathname).startsWith(decodeURIComponent(localRoot.pathname))) return null;
-      return {path,url,external:false};
+      return {path,url,external:false,fileExternal:false};
     } catch {
       return null;
     }
   }
-
   function cleanApp(value) {
     if (!object(value)) return null;
     const id = text(value.id), name = text(value.name), target = resolvePath(value.path);
@@ -148,9 +151,10 @@ dialog::backdrop{background:#0008}
   const configured = cleanApps(window.PORTAL_APPS);
   const configuredPaths = new Set([...configured.values()].map(app => resolvePath(app.path).url.href));
   const configuredHidden = new Set(identifiers(window.PORTAL_HIDDEN_APPS));
-  const defaultApps = defaults.filter(app => !configuredHidden.has(app.id) &&
-    !configuredPaths.has(resolvePath(app.path).url.href));
-  const base = new Map([...cleanApps(defaultApps), ...configured]);
+  // apps.js is the authoritative application catalog whenever it contains valid apps.
+  // Built-in defaults are fallback-only when apps.js is missing or has no valid entries.
+  const defaultApps = defaults.filter(app => !configuredHidden.has(app.id));
+  const base = configured.size ? new Map(configured) : cleanApps(defaultApps);
 
   function read(key) {
     try { return localStorage.getItem(key); }
@@ -211,6 +215,9 @@ dialog::backdrop{background:#0008}
   }
 
   const state = loadState();
+  // apps.js is authoritative. Ignore catalog overrides/removals from LocalStorage.
+  state.overrides = new Map();
+  state.removed = new Set();
   let catalog = new Map();
   let filter = "all", selectedIcon = "apps", editingId = "", commandIndex = 0;
   let viewerApp = null, viewerSequence = 0, viewerTimer, viewerCheck;
@@ -219,7 +226,7 @@ dialog::backdrop{background:#0008}
 
   function updateSourceStatus() {
     const note = [];
-    if (!configured.size) note.push("Đang dùng danh mục mặc định. Bạn có thể thêm ứng dụng hoặc khôi phục cấu hình JSON.");
+    if (!configured.size) note.push("Không đọc được danh mục từ apps.js; đang dùng danh mục mặc định."); else note.push("Danh mục ứng dụng đang đọc trực tiếp từ apps.js.");
     if (!storageAvailable) note.push("Trình duyệt chưa lưu được cấu hình. Hãy sao lưu JSON trước khi đóng trang.");
     $("configStatus").textContent = note.join(" ");
     $("configStatus").hidden = !note.length;
@@ -228,8 +235,8 @@ dialog::backdrop{background:#0008}
   function save() {
     try {
       const activity = {...state.activity,counts:Object.fromEntries(state.activity.counts)};
-      localStorage.setItem(key,JSON.stringify({version:2,overrides:[...state.overrides.values()],
-        removed:[...state.removed],preferences:state.preferences,activity}));
+      localStorage.setItem(key,JSON.stringify({version:2,overrides:[],
+        removed:[],preferences:state.preferences,activity}));
       storageAvailable = true;
     } catch {
       storageAvailable = false;
@@ -246,8 +253,8 @@ dialog::backdrop{background:#0008}
   }
 
   function refreshCatalog() {
-    catalog = new Map([...base,...state.overrides]);
-    for (const id of state.removed) catalog.delete(id);
+    // Always rebuild the visible catalog from apps.js/base, never from LocalStorage.
+    catalog = new Map(base);
     const selected = $("startup").value;
     $("startup").replaceChildren(new Option("Không tự mở",""),
       ...[...catalog.values()].map(app => new Option(app.name,app.id)));
@@ -306,11 +313,11 @@ dialog::backdrop{background:#0008}
 
   function render(focus = null) {
     const groups = [...new Set([...catalog.values()].map(app => app.group).filter(Boolean))];
-    const filters = [["all","Tất cả ứng dụng"],["fav","Yêu thích"],["pin","Đã ghim"],
-      ...groups.map(group => ["g:"+group,group])];
-    $("sidebar").innerHTML = filters.map(([id,label]) =>
+    const filters = [["all","Tất cả ứng dụng","▦"],["fav","Yêu thích","★"],["pin","Đã ghim","📌"],
+      ...groups.map(group => ["g:"+group,group,({"Tra cứu":"🔎","Báo cáo":"📊","Weekly Report":"📅","Request":"📋"}[group]||"📁")])];
+    $("sidebar").innerHTML = filters.map(([id,label,icon]) =>
       '<button class="sidebtn'+(filter===id?' active':'')+'" data-filter="'+escape(id)+
-      '" aria-pressed="'+(filter===id)+'">'+escape(label)+'</button>').join("");
+      '" aria-pressed="'+(filter===id)+'"><span class="sideicon" aria-hidden="true">'+escape(icon)+'</span><span>'+escape(label)+'</span></button>').join("");
     $("sectionTitle").textContent = filters.find(([id]) => id === filter)?.[1] || "Ứng dụng";
     const visible = listed();
     $("grid").innerHTML = visible.map(app => card(app)).join("");
@@ -512,7 +519,7 @@ dialog::backdrop{background:#0008}
     }
     const app = cleanApp(values);
     if (!app) {
-      notice("addMsg","Nhập đường dẫn HTML tương đối hoặc địa chỉ HTTPS hợp lệ.",true);
+      notice("addMsg","Nhập đường dẫn HTML tương đối, O:\... hoặc file:///O:/... hợp lệ.",true);
       $("aPath").focus();
       return;
     }
