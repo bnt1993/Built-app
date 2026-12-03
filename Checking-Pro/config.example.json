@@ -1,0 +1,19 @@
+{
+  "admins": [
+    "domain\\admin"
+  ],
+  "price_users": [],
+  "sources": {
+    "data": "\\\\Server\\Warehouse\\Private\\data.js",
+    "History": "\\\\Server\\Warehouse\\Private\\History.js",
+    "Amount": "\\\\Server\\Warehouse\\Private\\Amount.js",
+    "Database": "\\\\Server\\Warehouse\\Private\\Database.js"
+  },
+  "public_sources": {
+    "data": "\\\\Server\\Warehouse\\Public\\data.js",
+    "History": "\\\\Server\\Warehouse\\Public\\History.js",
+    "Database": "\\\\Server\\Warehouse\\Public\\Database.js"
+  },
+  "images": "\\\\Server\\Warehouse\\Material",
+  "requests_dir": "\\\\Server\\Warehouse\\Requests"
+}
