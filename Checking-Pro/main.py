@@ -1,5 +1,6 @@
 import os, sys, json, hashlib, tempfile, threading, subprocess, math
 from pathlib import Path
+from datetime import datetime, timezone
 from flask import Flask, request, jsonify, Response, send_file, abort
 from werkzeug.serving import make_server
 import webview
@@ -8,6 +9,7 @@ ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 HOME = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "CheckingPro"
 HOME.mkdir(parents=True, exist_ok=True)
 BOOT = HOME / "connection.json"
+TOTAL = (Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else ROOT) / 'Request_Total.json'
 def identity():
     return subprocess.check_output(["whoami"], text=True, creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).strip().lower()
 USER = identity()
@@ -47,6 +49,11 @@ def error(e):
 @app.get("/")
 def index():
     c=config()
+    if admin(c):
+        try:
+            refresh_total(c)
+        except Exception:
+            app.logger.exception("Request_Total refresh failed")
     html=(ROOT/"Checking.html").read_text(encoding="utf-8")
     # Seed the existing request storage before the original scripts initialize.
     rows=read(own(c)).get("rows",[]) if own(c).exists() else []
@@ -96,17 +103,36 @@ def save_requests():
         if not math.isfinite(q) or q<=0: abort(400)
     with lock: write(own(c),{"user":USER,"rows":rows})
     return jsonify(ok=True)
+def refresh_total(c):
+    if not admin(c):
+        raise PermissionError("Admin only")
+    rows, errors = [], []
+    folder = Path(c["requests_dir"])
+    with lock:
+        for p in sorted(folder.iterdir()):
+            if p.suffix.lower() != ".json" or len(p.stem) != 64 or any(ch not in "0123456789abcdef" for ch in p.stem):
+                continue
+            try:
+                d = read(p)
+                if not isinstance(d["user"], str) or not isinstance(d["rows"], list):
+                    raise ValueError("Invalid request file")
+                batch = [dict(r, windows_user=d["user"]) for r in d["rows"]]
+                rows.extend(batch)
+            except Exception:
+                errors.append(p.name)
+        result = {"schema_version": 1, "updated_at": datetime.now(timezone.utc).isoformat(),
+                  "total": len(rows), "rows": rows, "errors": errors, "complete": not errors}
+        if not errors:
+            write(TOTAL, result)
+        result["exported"] = not errors
+        return result
+
 @app.get("/api/all")
 def all_requests():
-    c=config()
+    c = config()
     if not admin(c): abort(403)
-    rows=[]; errors=[]
-    for p in Path(c["requests_dir"]).glob("*.json"):
-        try:
-            d=read(p)
-            rows.extend(dict(r,windows_user=d["user"]) for r in d["rows"])
-        except Exception: errors.append(p.name)
-    return jsonify(rows=rows,errors=errors)
+    return jsonify(refresh_total(c))
+
 @app.route("/api/config",methods=["GET","POST"])
 def settings():
     c=config()
