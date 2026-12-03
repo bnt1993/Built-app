@@ -76,6 +76,8 @@ def index():
     </script>""".replace("SEED",seed).replace("TOKEN",TOKEN)
     html=html.replace("<head>","<head>"+js,1)
     html=html.replace("</body>",'<a href="/admin" style="position:fixed;bottom:8px;right:8px;z-index:9999;background:#2563eb;color:white;padding:8px;border-radius:8px">Quản trị / Kết nối</a></body>')
+    if admin(c):
+        html=html.replace("</body>", '<a href="/reports" style="position:fixed;bottom:48px;right:8px;z-index:9999;background:#2563eb;color:white;padding:8px;border-radius:8px">Nhập báo cáo</a></body>')
     return Response(html,mimetype="text/html")
 @app.get("/<name>.js")
 def source(name):
@@ -160,6 +162,76 @@ def status():
         return jsonify(user=USER,admin=admin(c),connected=True)
     except Exception:
         return jsonify(user=USER,admin=False,connected=False)
+
+REPORT_FIELDS = {
+    "Optimain": ["Week","Date","Shift","SAP No","Name","MPN No","Qty","Unit","Net Price","Receiver","BM No.","Location","COST CENTER","Delivery by","Amount","Remark"],
+    "WH": ["Week","Date","Shift","SAP No","Name","MPN No","Qty","Unit","Receiver","Remarks","Delivery by","Location","COST CENTER"]
+}
+def report_path(kind):
+    if kind not in REPORT_FIELDS: abort(404)
+    return TOTAL.parent / (kind + ".json")
+def report_rows(kind):
+    p = report_path(kind)
+    return read(p)["rows"] if p.exists() else []
+def request_id(row):
+    return hashlib.sha256(json.dumps(row, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+@app.get("/reports")
+def reports_page():
+    if not admin(config()): abort(403)
+    return Response((ROOT/"Checking-Pro"/"reports.html").read_text(encoding="utf-8").replace("__TOKEN__",TOKEN),mimetype="text/html")
+@app.get("/api/report-requests")
+def report_requests():
+    c = config()
+    if not admin(c): abort(403)
+    snapshot = refresh_total(c)
+    if not snapshot["complete"]: abort(503, "Request source incomplete")
+    done = {r.get("request_id") for r in report_rows("Optimain")}
+    return jsonify([dict(r, request_id=request_id(r)) for r in snapshot["rows"] if request_id(r) not in done])
+@app.route("/api/reports/<kind>", methods=["GET","POST"])
+def reports_api(kind):
+    c = config()
+    if not admin(c): abort(403)
+    p = report_path(kind)
+    if request.method == "GET":
+        return jsonify(report_rows(kind))
+    payload = request.get_json()
+    if not isinstance(payload, dict): abort(400)
+    source_id = payload.get("request_id")
+    if kind == "Optimain":
+        snapshot = refresh_total(c)
+        if not snapshot["complete"]: abort(503)
+        source = next((r for r in snapshot["rows"] if request_id(r)==source_id), None)
+        if source is None: abort(409, "Request changed or missing")
+    row = {k: payload.get(k, "") for k in REPORT_FIELDS[kind]}
+    try:
+        date = datetime.strptime(row["Date"], "%Y-%m-%d").date()
+        qty = float(row["Qty"])
+        if not math.isfinite(qty) or qty <= 0 or not str(row["SAP No"]).strip() or not str(row["Receiver"]).strip(): raise ValueError()
+        if row["Shift"] not in ("1","2","3"): raise ValueError()
+        iso = date.isocalendar()
+        row["Week"] = f"{iso.week}/{iso.year}"
+        row["Qty"] = qty
+        if kind == "Optimain":
+            if str(row["SAP No"]) != str(source.get("sap")) or qty > float(source["qty"]): raise ValueError()
+            price = row["Net Price"]
+            if price != "":
+                price = float(price)
+                if not math.isfinite(price) or price < 0: raise ValueError()
+                row["Net Price"] = price
+                row["Amount"] = round(price * qty, 2)
+            else: row["Amount"] = ""
+    except (ValueError, TypeError, KeyError): abort(400, "Invalid report fields")
+    with lock:
+        rows = report_rows(kind)
+        if kind == "Optimain":
+            if any(r.get("request_id")==source_id for r in rows): abort(409, "Already confirmed")
+            row["request_id"] = source_id
+        row["confirmed_by"] = USER
+        row["confirmed_at"] = datetime.now(timezone.utc).isoformat()
+        rows.append(row)
+        write(p, {"schema_version":1,"rows":rows})
+    return jsonify(ok=True)
+
 if __name__=="__main__":
     server=make_server("127.0.0.1",0,app,threaded=True)
     PORT=server.server_port
