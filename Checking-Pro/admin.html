@@ -8,7 +8,7 @@ const cols=['windows_user','requester','sap','name','bin','qty','unit','time'], 
 function value(r,k){return k==='time'?new Date(r[k]).toLocaleString('vi-VN'):String(r[k]??'')}
 function filtered(){return data.filter(r=>cols.some(k=>value(r,k).toLowerCase().includes(el('filter').value.toLowerCase())))}
 function render(){el('rows').replaceChildren();for(const r of filtered()){const tr=el('rows').insertRow();for(const k of cols)tr.insertCell().textContent=value(r,k)}}
-async function load(){try{const d=await api('/api/all');data=d.rows;el('errors').textContent='Tổng: '+data.length+' · File lỗi: '+d.errors.join(', ');render()}catch(e){alert(e.message)}}
+async function load(){try{const d=await api('/api/all');data=d.rows;el('errors').textContent='Tổng: '+data.length+' · '+(d.exported?'Đã cập nhật Request_Total.json':'Giữ bản tổng hợp cũ do lỗi dữ liệu')+' · File lỗi: '+d.errors.join(', ');render()}catch(e){alert(e.message)}}
 function csv(){const quote=v=>'"'+(/^[=+@\-]/.test(v)?"'"+v:v).replaceAll('"','""')+'"';const b=new Blob(['\ufeff'+[labels,...filtered().map(r=>cols.map(k=>value(r,k)))].map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='yeu-cau.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 for(const l of labels){const th=document.createElement('th');th.textContent=l;el('headers').append(th)}init();
 </script></html>
