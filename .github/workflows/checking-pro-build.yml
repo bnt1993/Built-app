@@ -1,6 +1,12 @@
 name: Build Checking Pro
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Checking-Pro/**'
+      - 'Checking.html'
+      - '.github/workflows/checking-pro-build.yml'
   pull_request:
     paths:
       - 'Checking-Pro/**'
@@ -16,8 +22,8 @@ jobs:
           python-version: '3.12'
       - run: pip install -r Checking-Pro/requirements.txt
       - run: python -m py_compile Checking-Pro/main.py
-      - run: pyinstaller --noconfirm --onefile --windowed --name Checking --add-data "Checking.html;." --add-data "HistoryWorker.js;." --add-data "Checking-Pro/admin.html;Checking-Pro" Checking-Pro/main.py
+      - run: pyinstaller --noconfirm --onefile --windowed --name WarehouseManagement --hidden-import winsound --add-data "Checking.html;." --add-data "HistoryWorker.js;." --add-data "Checking-Pro/admin.html;Checking-Pro" --add-data "Checking-Pro/reports.html;Checking-Pro" Checking-Pro/main.py
       - uses: actions/upload-artifact@v4
         with:
-          name: Checking-Pro-Windows
-          path: dist/Checking.exe
+          name: WarehouseManagement-Windows
+          path: dist/WarehouseManagement.exe
