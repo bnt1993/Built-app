@@ -5188,7 +5188,7 @@ const CHECKING_SPLIT_MODE="main";
     function capNhatCardBmNo(dongData) {
       const card = document.getElementById("bm-no-card");
       const danhSach = document.getElementById("bm-no-list");
-      const chiSoBmNo=chiSoCotBmChinhXac(false);
+      const chiSoBmNo=chiSoCotBmChinhXac();
       const giaTri = chiSoBmNo >= 0 ? String(dongData[chiSoBmNo] ?? "").trim() : "";
       const maBmNo = giaTri.split(/[,\n;|]+/).map(value => value.trim()).filter(Boolean);
 
@@ -5513,26 +5513,9 @@ const CHECKING_SPLIT_MODE="main";
     }
 
     // BM comes from a named source column. No index fallback to unrelated fields.
-    function chiSoCotBmChinhXac(allowLegacy=true) {
-      const aliases=["BM No","BM No.","BM Number","BM Code","BM",
-        "B/M No","B.M. No","BM Material","BM Material No","Mã BM","Mã số BM"];
-      const normalize=name=>chuanHoaTimKiem(name).replace(/[^a-z0-9]/g,"");
-      const accepted=new Set(aliases.map(normalize));
-      const primarySap=cotTheoTenTimKiem(["Material","Material Number","Material Code","SAP","SAP Code","Mã SAP","Mã vật tư"],0);
-      const columns=tieuDeCot.map((name,index)=>({name:normalize(name),index}));
-      let candidates=columns.filter(x=>accepted.has(x.name)&&x.index!==primarySap);
-      // Older stock exports label the BM reference as a secondary SAP/Material column.
-      if(!candidates.length&&allowLegacy){
-        const legacy=new Set(["Material","Material Number","Material Code","SAP","SAP Code","Mã SAP","Mã vật tư"].map(normalize));
-        candidates=columns.filter(x=>x.index>0&&x.index!==primarySap&&legacy.has(x.name));
-      }
-      if(!candidates.length)return -1;
-      if(candidates.length===1)return candidates[0].index;
-      const sample=tatCaDuLieu.slice(1,Math.min(tatCaDuLieu.length,201));
-      const score=index=>sample.reduce((count,row)=>
-        count+(Array.isArray(row)&&String(row[index]??"").trim()?1:0),0);
-      candidates.sort((a,b)=>score(b.index)-score(a.index)||a.index-b.index);
-      return candidates[0].index;
+    function chiSoCotBmChinhXac() {
+      // BM search must use BM No only, never SAP Code or Material.
+      return cotTheoTenTimKiem(["BM No"],-1);
     }
 
     function khopTuKhoaVatTu(muc,term,scope,ganDung) {
@@ -8185,7 +8168,7 @@ const CHECKING_SPLIT_MODE="main";
 
     function hienThiChiTiet(dongData) {
       let htmlChiTiet = "";
-      const chiSoBm=chiSoCotBmChinhXac(false);
+      const chiSoBm=chiSoCotBmChinhXac();
       for (let c = 0; c < tieuDeCot.length; c++) {
         if(c===chiSoBm)continue;
         // Column 0 is the primary SAP code. Legacy secondary SAP/Material
