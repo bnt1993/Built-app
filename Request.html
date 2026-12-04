@@ -1134,6 +1134,22 @@ function number(v){
   else if(j>=0&&/^-?\d{1,3}(?:\.\d{3}){2,}$/.test(s))s=s.replace(/\./g,"");
   const result=Number(s);return Number.isFinite(result)?result:NaN;
 }
+// Round sums to the decimal places present in the SAP inputs. Receipts and
+// reversals such as 0.1 + 0.2 - 0.3 must cancel before status and XLSX styling.
+function sumQuantities(values){
+  let total=0,decimals=0;
+  for(const value of values){
+    if(!Number.isFinite(value))return NaN;
+    total+=value;
+    if(!Number.isInteger(value)){
+      const [coefficient,exponent=0]=String(value).split("e");
+      const fraction=coefficient.split(".")[1]||"";
+      decimals=Math.max(decimals,fraction.length-Number(exponent));
+    }
+  }
+  // toFixed accepts at most 100 decimal places.
+  return decimals<=100?Number(total.toFixed(decimals)):Number(total.toPrecision(15));
+}
 function excelDate(v){
   if(v===null||v===undefined||v==="")return "";
   const s=String(v).trim();
@@ -1221,7 +1237,7 @@ function buildReport(poData,grData,allow105=false,only48=true){
     const unit=String(cell(raw,p.unit)).trim();
     const unitMismatch=related.some(r=>!unitCode(unit)||!unitCode(r.unit)||unitCode(r.unit)!==unitCode(unit));
     if(unitMismatch)unitMismatches++;
-    const grQty=unitMismatch?NaN:related.reduce((sum,r)=>sum+r.qty,0);
+    const grQty=unitMismatch?NaN:sumQuantities(related.map(r=>r.qty));
     const issues=[];
     if(!item||!material)issues.push("Thiếu Item hoặc mã vật tư");
     if(!Number.isFinite(poQty)||poQty<=0)issues.push("Số lượng PO không hợp lệ");
@@ -1234,7 +1250,7 @@ function buildReport(poData,grData,allow105=false,only48=true){
       poDate,week:poWeek(poDate),poQty,grQty,latestGr:latest,bill,
       key:po+"|"+item+"|"+material,age:daysOld(poDate),
       percent:!issues.length&&Number.isFinite(poQty)&&poQty>0?grQty/poQty*100:NaN,
-      remain:!issues.length&&Number.isFinite(poQty)?Math.max(0,poQty-grQty):NaN,
+      remain:!issues.length&&Number.isFinite(poQty)?Math.max(0,sumQuantities([poQty,-grQty])):NaN,
       supplier:String(cell(raw,p.supplier)).trim(),plant:String(cell(raw,p.plant)).trim(),
       buyer:String(cell(raw,p.buyer)).trim(),unit,unitMismatch,issues,
       netPrice:number(cell(raw,p.netPrice)),currency:String(cell(raw,p.currency)).trim(),
@@ -1556,9 +1572,9 @@ function buildRequestReport(source,poRows,opts={}){
     const invalidPO=matches.some(p=>!Number.isFinite(p.poQty)||p.poQty<=0||!p.item||!p.material);
     const invalidGR=matches.some(p=>!Number.isFinite(p.grQty));
     const negativeGR=matches.some(p=>p.grQty<0);
-    const poQty=linked&&!invalidPO&&units.size<=1?matches.reduce((sum,p)=>sum+p.poQty,0):NaN;
+    const poQty=linked&&!invalidPO&&units.size<=1?sumQuantities(matches.map(p=>p.poQty)):NaN;
     const grQty=linked&&opts.grReady&&!unitMismatch&&!invalidGR?
-      matches.reduce((sum,p)=>sum+p.grQty,0):NaN;
+      sumQuantities(matches.map(p=>p.grQty)):NaN;
     const percent=Number.isFinite(poQty)&&poQty>0&&Number.isFinite(grQty)?
       grQty/poQty*100:NaN;
     const link=!sap?"invalid":!po?"missing":!opts.poReady?"unverified":

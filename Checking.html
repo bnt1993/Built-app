@@ -8657,9 +8657,51 @@ const CHECKING_SPLIT_MODE="main";
         xmlXlsx(value) + '</t></is></c>';
     }
 
+    // Number format 3 groups thousands without a decimal separator. Fractional
+    // variants reuse the same font, fill and border as the whole-quantity cell.
+    const kieuOExcel = (() => {
+      const base = [
+        [0, 4],              // 0 default
+        [1, 2],              // 1 title
+        [4, 3],              // 2 subtitle
+        [2, 3],              // 3 section
+        [4, 4],              // 4 KPI label
+        [3, 4, 0, 3],        // 5 KPI numeric
+        [3, 7, 0, 164],      // 6 KPI money
+        [1, 2, 1],           // 7 table header
+        [0, 4, 1],           // 8 table even text
+        [0, 5, 1],           // 9 table odd text
+        [0, 4, 1, 164],      // 10 even currency
+        [0, 5, 1, 164],      // 11 odd currency
+        [0, 4, 1, 3],        // 12 even numeric
+        [0, 5, 1, 3],        // 13 odd numeric
+        [5, 6, 1],           // 14 out-of-stock string
+        [5, 6, 1, 3],        // 15 out-of-stock quantity
+        [5, 6, 1, 164],      // 16 out-of-stock currency
+        [4, 3],              // 17 note
+        [2, 7],              // 18 summary total label
+        [3, 7, 0, 164],      // 19 summary total currency
+        [2, 8, 1, 3],        // 20 green above ROP
+        [2, 9, 1, 3],        // 21 yellow at ROP
+        [2, 10, 1, 3],       // 22 orange below ROP
+        [5, 11, 1, 3],       // 23 red zero
+        [0, 5, 1, 3]         // 24 unknown ROP
+      ];
+      const styles = base.slice();
+      const fractional = new Map();
+      base.forEach(([font, fill, border, format], index) => {
+        if (format === 3) {
+          fractional.set(index, styles.length);
+          styles.push([font, fill, border, 165]);
+        }
+      });
+      return {styles, fractional};
+    })();
+
     function oSoXlsx(col, row, value, style = 0, formula = "") {
       const ref = tenCotXlsx(col) + row;
       if (!Number.isFinite(value)) return oChuXlsx(col, row, "", style);
+      if (!Number.isInteger(value)) style = kieuOExcel.fractional.get(style) ?? style;
       return '<c r="' + ref + '" s="' + style + '">' +
         (formula ? '<f>' + xmlXlsx(formula) + '</f>' : '') +
         '<v>' + value + '</v></c>';
@@ -8698,38 +8740,12 @@ const CHECKING_SPLIT_MODE="main";
         '<border><left/><right/><top/><bottom/><diagonal/></border>',
         '<border><left/><right/><top/><bottom style="thin"><color rgb="FFDFE6EF"/></bottom><diagonal/></border>'
       ];
-      const xfs = [
-        xf(0, 4),             // 0 default
-        xf(1, 2),             // 1 title
-        xf(4, 3),             // 2 subtitle
-        xf(2, 3),             // 3 section
-        xf(4, 4),             // 4 KPI label
-        xf(3, 4, 0, 165),     // 5 KPI numeric
-        xf(3, 7, 0, 164),     // 6 KPI money
-        xf(1, 2, 1),          // 7 table header
-        xf(0, 4, 1),          // 8 table even text
-        xf(0, 5, 1),          // 9 table odd text
-        xf(0, 4, 1, 164),     // 10 even currency
-        xf(0, 5, 1, 164),     // 11 odd currency
-        xf(0, 4, 1, 165),     // 12 even numeric
-        xf(0, 5, 1, 165),     // 13 odd numeric
-        xf(5, 6, 1),          // 14 out-of-stock string
-        xf(5, 6, 1, 165),     // 15 out-of-stock quantity
-        xf(5, 6, 1, 164),     // 16 out-of-stock currency
-        xf(4, 3),             // 17 note
-        xf(2, 7),             // 18 summary total label
-        xf(3, 7, 0, 164),     // 19 summary total currency
-        xf(2, 8, 1, 165),     // 20 green above ROP
-        xf(2, 9, 1, 165),     // 21 yellow at ROP
-        xf(2, 10, 1, 165),    // 22 orange below ROP
-        xf(5, 11, 1, 165),    // 23 red zero
-        xf(0, 5, 1, 165)      // 24 unknown ROP
-      ];
+      const xfs = kieuOExcel.styles.map(args => xf(...args));
       return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<styleSheet xmlns="' + ns + '">' +
         '<numFmts count="2">' +
         '<numFmt numFmtId="164" formatCode="#,##0&quot; ₫&quot;"/>' +
-        '<numFmt numFmtId="165" formatCode="#,##0.##"/>' +
+        '<numFmt numFmtId="165" formatCode="#,##0.0#############"/>' +
         '</numFmts><fonts count="' + fonts.length + '">' + fonts.join("") +
         '</fonts><fills count="' + fills.length + '">' + fills.join("") +
         '</fills><borders count="' + borders.length + '">' + borders.join("") +
@@ -9015,6 +9031,10 @@ const CHECKING_SPLIT_MODE="main";
         Math.min(3, soCotNguon - 1) : timChiSo(aliasesQty));
       const colPrice = timChiSo(["price","unit price","đơn giá","giá"]);
       const colReorder = cotReorderPoint();
+      const colMinLot = cotTheoTenTimKiem([
+        ...DANH_MUC_COT.find(column => column.key === "minLot").names,
+        "Min Lot", "Minimum Lot", "Minimum Lot Size", "Minimum Order Quantity", "MOQ", "Lô đặt hàng tối thiểu"
+      ], -1);
       const themThanhTien = colPrice >= 0;
       const cotCuoi = soCotNguon + (themThanhTien ? 1 : 0) + (themCotHinhAnh ? 1 : 0);
       const dongCuoi = 6 + src.length + (themThanhTien ? 2 : 0);
@@ -9098,7 +9118,11 @@ const CHECKING_SPLIT_MODE="main";
         const cells = [];
         for (let j = 0; j < soCotNguon; j++) {
           const raw = rec[j] ?? "";
-          const num = j === colQty ? qty : j === colPrice ? price : NaN;
+          let num = NaN;
+          if (j === colQty) num = qty;
+          else if (j === colPrice) num = price;
+          else if (j === colReorder) num = reorder;
+          else if (j === colMinLot) num = chuyenThanhSo(raw);
           if (raw !== "" && Number.isFinite(num)) {
             cells.push(oSoXlsx(j,row,num,j === colPrice ? moneyStyle : j===colQty ? levelStyle : qtyStyle));
           } else {
@@ -10036,7 +10060,23 @@ const CHECKING_SPLIT_MODE="main";
       for(const id of ["request-search","request-from","request-to","request-unit-filter","request-bin-filter"])document.getElementById(id).value="";
       locBangHoatDong("requests");
     }
-    async function xuatExcelYeuCau(){const rows=yeuCauDangLoc();if(!rows.length){alert(tuDien("requestExportEmpty"));return}const headers=[tuDien("requestTime"),tuDien("colSap"),tuDien("requestName"),tuDien("requestStock"),tuDien("requestBin"),tuDien("requestUnit"),tuDien("requestQty")];const xmlRows=[hangXlsx(1,headers.map((h,i)=>oChuXlsx(i,1,h,7)),30)];rows.forEach((r,i)=>{const row=i+2,style=i%2===0?8:9;xmlRows.push(hangXlsx(row,[oChuXlsx(0,row,new Date(r.time).toLocaleString(ngonNguHienTai==="vi"?"vi-VN":"en-US"),style),oChuXlsx(1,row,r.sap,style),oChuXlsx(2,row,r.name,style),oChuXlsx(3,row,r.stock,style),oChuXlsx(4,row,r.bin||viTriTheoMaSap(r.sap)||"",style),oChuXlsx(5,row,r.unit,style),oSoXlsx(6,row,Number(r.qty),i%2===0?12:13)],23))});const last=Math.max(1,rows.length+1),ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main",sheet='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="21" customWidth="1"/><col min="2" max="2" width="16" customWidth="1"/><col min="3" max="3" width="42" customWidth="1"/><col min="4" max="7" width="18" customWidth="1"/></cols><sheetData>'+xmlRows.join("")+'</sheetData><autoFilter ref="A1:G'+last+'"/></worksheet>',types='<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',rels='<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',workbook='<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Requests" sheetId="1" r:id="rId1"/></sheets></workbook>';const files=[{name:"[Content_Types].xml",data:types},{name:"_rels/.rels",data:'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},{name:"xl/workbook.xml",data:workbook},{name:"xl/_rels/workbook.xml.rels",data:rels},{name:"xl/styles.xml",data:taoKieuXlsx()},{name:"xl/worksheets/sheet1.xml",data:sheet}];const blob=new Blob([dongGoiZipXlsx(files)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="Yeu_cau_vat_tu_"+new Date().toLocaleDateString("sv-SE")+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
+    async function xuatExcelYeuCau(){
+      const rows=yeuCauDangLoc();
+      if(!rows.length){alert(tuDien("requestExportEmpty"));return}
+      const headers=[tuDien("requestTime"),tuDien("colSap"),tuDien("requestName"),tuDien("requestStock"),tuDien("requestBin"),tuDien("requestUnit"),tuDien("requestQty")];
+      const xmlRows=[hangXlsx(1,headers.map((h,i)=>oChuXlsx(i,1,h,7)),30)];
+      rows.forEach((r,i)=>{
+        const row=i+2, textStyle=i%2===0?8:9, qtyStyle=i%2===0?12:13;
+        const stock=chuyenThanhSo(r.stock);
+        xmlRows.push(hangXlsx(row,[
+          oChuXlsx(0,row,new Date(r.time).toLocaleString(ngonNguHienTai==="vi"?"vi-VN":"en-US"),textStyle),
+          oChuXlsx(1,row,r.sap,textStyle),oChuXlsx(2,row,r.name,textStyle),
+          Number.isFinite(stock)?oSoXlsx(3,row,stock,qtyStyle):oChuXlsx(3,row,r.stock,textStyle),
+          oChuXlsx(4,row,r.bin||viTriTheoMaSap(r.sap)||"",textStyle),oChuXlsx(5,row,r.unit,textStyle),
+          oSoXlsx(6,row,r.qty,qtyStyle)
+        ],23));
+      });
+      const last=Math.max(1,rows.length+1),ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main",sheet='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="21" customWidth="1"/><col min="2" max="2" width="16" customWidth="1"/><col min="3" max="3" width="42" customWidth="1"/><col min="4" max="7" width="18" customWidth="1"/></cols><sheetData>'+xmlRows.join("")+'</sheetData><autoFilter ref="A1:G'+last+'"/></worksheet>',types='<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',rels='<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',workbook='<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Requests" sheetId="1" r:id="rId1"/></sheets></workbook>';const files=[{name:"[Content_Types].xml",data:types},{name:"_rels/.rels",data:'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},{name:"xl/workbook.xml",data:workbook},{name:"xl/_rels/workbook.xml.rels",data:rels},{name:"xl/styles.xml",data:taoKieuXlsx()},{name:"xl/worksheets/sheet1.xml",data:sheet}];const blob=new Blob([dongGoiZipXlsx(files)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="Yeu_cau_vat_tu_"+new Date().toLocaleDateString("sv-SE")+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
     const stockMenuBody=document.getElementById("than-bang");
     stockMenuBody.addEventListener("contextmenu",event=>{
       const row=event.target.closest("tr[data-row-index]");
