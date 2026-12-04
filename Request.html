@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>PO / GR Control Center | Theo dõi tất cả PO đầu 48</title>
+  <title>Request Summary</title>
   <style>
     :root{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#182a40;background:#f2f5fa;font-synthesis:none;
       --ink:#172a3e;--muted:#64748b;--line:#dce5ef;--blue:#245dd6;--green:#087e67;--panel:#fff;
@@ -772,15 +772,30 @@
     @media(max-width:1100px){.dash-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.dash-hero{align-items:flex-start}.dash-hero-actions{max-width:350px}}
     @media(max-width:750px){.dash-hero{flex-direction:column;padding:15px}.dash-hero h1{font-size:20px}.dash-hero-actions{justify-content:flex-start;max-width:100%}#dash-source{text-align:left}.dash-grid{grid-template-columns:1fr}.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-metric{padding:10px}.dash-metric strong{font-size:21px}.dash-status-layout{gap:15px}.dash-filter-footer{align-items:flex-start}}
     @media(max-width:420px){.dash-filters{grid-template-columns:1fr}.dash-chart-controls{width:100%}.dash-metric strong{font-size:19px}.dash-hero-actions .button{font-size:9px}.report-tab{padding:8px 7px;font-size:10px}}
+    .language-switch { display: inline-flex; gap: 3px; flex: none; }
+    .language-switch .button { min-width: 2.6rem; padding-inline: 9px; justify-content: center; }
+    .language-switch [aria-pressed="true"] { background: #245dd6; border-color: #245dd6; color: #fff; }
+    .language-switch .button:focus-visible { outline: 2px solid #245dd6; outline-offset: 2px; }
+    @media (max-width: 600px) {
+      .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+      .top-actions { display: contents; }
+      .language-switch { grid-area: 1 / 2; justify-self: end; }
+      .topbar .load-status { grid-area: 2 / 1; }
+      .topbar #reload-btn { grid-area: 2 / 2; justify-self: end; }
+    }
   </style>
 </head>
 <body>
 <div class="page">
   <div class="topbar">
     <div class="brand"><span class="brand-icon">▦</span><div class="brand-wordmark">
-        <strong>SAP PROCUREMENT</strong><small>WORKSPACE / PO &amp; GR</small>
+        <strong>Request Summary</strong><small>WORKSPACE / PO &amp; GR</small>
       </div></div>
     <div class="top-actions">
+      <div class="language-switch" role="group" aria-label="Ngôn ngữ giao diện">
+        <button type="button" class="button" id="lang-vi" lang="vi" aria-label="Tiếng Việt" aria-pressed="true">VI</button>
+        <button type="button" class="button" id="lang-en" lang="en" aria-label="English" aria-pressed="false">EN</button>
+      </div>
       <span id="load-state" class="muted load-status" role="status" aria-live="polite">Chưa nạp dữ liệu</span>
       <button class="button" id="reload-btn" type="button"><span aria-hidden="true">↻</span> Làm mới dữ liệu</button>
     </div>
@@ -1078,7 +1093,404 @@ const SOURCE_TIMESTAMPS={po:["thoiGianCapNhatPO","thoiGianCapNhat"],
   gr:["thoiGianCapNhatGR","thoiGianCapNhat"],
   request:["thoiGianCapNhatRequest","thoiGianCapNhat"]};
 const todayISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
-const numeric=new Intl.NumberFormat("vi-VN",{maximumFractionDigits:2});
+const LANG_KEY="request-summary-language";
+function preferredLanguage(){
+  try{return window.localStorage?.getItem(LANG_KEY)==="en"?"en":"vi"}catch{return "vi"}
+}
+let language=preferredLanguage();
+const english={
+  "Chưa nạp dữ liệu":"No data loaded",
+  "Làm mới dữ liệu":"Refresh data",
+  "Chọn báo cáo":"Select a report",
+  "Theo dõi PO / GR":"PO / GR tracking",
+  "Yêu cầu vật tư":"Material requests",
+  "Dashboard yêu cầu":"Request dashboard",
+  "Đang kiểm tra nguồn":"Checking data sources",
+  "Đang nạp PO.js...":"Loading PO.js…",
+  "Tổng quan theo bộ lọc":"Filtered overview",
+  "Dòng PO hiển thị":"PO lines shown",
+  "Tất cả trạng thái theo bộ lọc":"All statuses matching the filters",
+  "Chưa hoàn tất":"Open",
+  "Chưa nhận, nhận thiếu hoặc lỗi":"No receipt, partial receipt or data error",
+  "Chờ từ 60 ngày":"Waiting 60 days or more",
+  "Đơn chưa hoàn tất cần chú ý":"Open orders that need attention",
+  "Hoàn tất nhận hàng":"Goods receipt complete",
+  "Tỷ lệ đơn đã nhận đủ":"Share of orders received in full",
+  "Bộ lọc báo cáo":"Report filters",
+  "BỘ LỌC THÔNG MINH":"REPORT FILTERS",
+  "Tìm kiếm & bộ lọc":"Search & filters",
+  "Xóa bộ lọc":"Clear filters",
+  "Tìm mã PO, vật tư, mô tả, nhà cung cấp":"Search by PO, material, description or supplier",
+  "Nhập một hoặc nhiều mã, cách nhau bởi dấu phẩy…":"Enter one or more codes, separated by commas…",
+  "Tình trạng nhận hàng":"Receipt status",
+  "Tất cả trạng thái":"All statuses",
+  "Chưa nhận":"Not received",
+  "Nhận một phần":"Partially received",
+  "Đã nhận đủ":"Fully received",
+  "Nhận vượt":"Over-received",
+  "Cần kiểm tra":"Needs review",
+  "Nhà cung cấp":"Supplier",
+  "Tất cả nhà cung cấp":"All suppliers",
+  "Tuần PO":"PO week",
+  "Tất cả tuần":"All weeks",
+  "Ngày PO từ":"PO date from",
+  "Đến ngày":"To date",
+  "Lọc nhanh theo trạng thái":"Filter by receipt status",
+  "Tất cả PO":"All POs",
+  "Chờ ≥ 60 ngày":"Waiting ≥ 60 days",
+  "Tính cả GR loại 105/106":"Include GR movement types 105/106",
+  "Chỉ hiển thị đơn chờ ≥ 60 ngày":"Show only orders waiting ≥ 60 days",
+  "DANH SÁCH ĐƠN MUA HÀNG":"PURCHASE ORDERS",
+  "Chi tiết tiến độ PO / GR":"PO / GR progress",
+  "Đang nạp dữ liệu...":"Loading data…",
+  "Chú giải số ngày chờ":"Waiting time legend",
+  "≥ 80 ngày":"≥ 80 days",
+  "dòng":"rows",
+  "↓ Xuất Excel theo bộ lọc":"↓ Export filtered data to Excel",
+  "Đối chiếu theo PO + Item + mã vật tư":"Match by PO, item and material code",
+  "↔ Kéo ngang để xem các cột · ↕ Cuộn xuống/lên để tải tiếp/trước · Tiêu đề cột luôn hiển thị khi cuộn · Nhấp đúp xem GR":"Scroll horizontally for more columns. Scroll down or up for more rows. Double-click a row to view its receipts.",
+  "Bảng PO và GR có thể cuộn ngang":"Horizontally scrollable PO and GR table",
+  "Số PO":"PO number",
+  "Mã vật tư":"Material code",
+  "Tên vật tư":"Material name",
+  "Ngày PO":"PO date",
+  "SL đặt":"Ordered quantity",
+  "SL nhận":"Received quantity",
+  "Ngày GR gần nhất":"Latest GR date",
+  "Vận đơn":"Bill of lading",
+  "Ngày chờ":"Days waiting",
+  "% nhận":"Received (%)",
+  "SL còn thiếu":"Outstanding quantity",
+  "Trạng thái":"Status",
+  "Không có dữ liệu phù hợp với bộ lọc.":"No data matches the filters.",
+  "0 dòng":"0 rows",
+  "Tải mỗi lượt":"Rows per batch",
+  "Số dòng tải mỗi lượt":"Number of rows to load per batch",
+  "Về đầu danh sách":"Go to the start of the list",
+  "« Đầu":"« First",
+  "Đến cuối danh sách":"Go to the end of the list",
+  "Cuối »":"Last »",
+  "Nguồn dữ liệu và tải file thủ công":"Data sources and manual upload",
+  "Đang kiểm tra...":"Checking…",
+  "Chọn PO.js nếu trình duyệt không đọc được file cùng thư mục":"Select PO.js if the browser cannot read it from the app folder",
+  "Chọn GR.js nếu trình duyệt không đọc được file cùng thư mục":"Select GR.js if the browser cannot read it from the app folder",
+  "Định dạng mới:":"Source format:",
+  "window.duLieuPO = [[tiêu đề], ...]":"window.duLieuPO = [[headers], ...]",
+  "trong PO.js\n      (vẫn hỗ trợ":"in PO.js (older files can use",
+  "từ file cũ);":"instead);",
+  "window.duLieuGR = [[tiêu đề], ...]":"window.duLieuGR = [[headers], ...]",
+  "trong GR.js.\n      Ngày cập nhật được lấy riêng từ":"in GR.js. Each file supplies its own update timestamp through",
+  "và":"and",
+  "(vẫn hỗ trợ":"(older files can use",
+  "cũ).\n      Không gửi file lên máy chủ hoặc dịch vụ khác. Nếu nguồn thiếu dấu đóng mảng, cần sửa file trước khi chạy.":"instead). The browser processes the files locally. If a source array is incomplete, repair it before loading.",
+  "Báo cáo được tính trực tiếp trên trình duyệt từ PO.js và GR.js ở cùng thư mục. GR loại 101 cộng, 102 trừ; loại 105/106 là tùy chọn. Không tính các mã vật tư GR không trùng PO.":"This report reads PO.js and GR.js from the app folder. GR movement 101 adds stock and 102 reverses it. Movements 105/106 are optional. A receipt must match the material on the PO line.",
+  "Đối chiếu yêu cầu → PO → GR":"Match requests to purchase orders and goods receipts",
+  "Chưa đọc Request.js":"Request.js has not been loaded",
+  "Ngày cập nhật: —":"Last updated: —",
+  "↻ Làm mới Request.js":"↻ Refresh Request.js",
+  "Chọn file Request.js":"Select Request.js",
+  "Tổng quan yêu cầu vật tư":"Material request overview",
+  "Yêu cầu theo bộ lọc":"Filtered requests",
+  "Từng dòng trong Request.js":"Individual rows in Request.js",
+  "Đã ghi số PO":"Requests with a PO number",
+  "Không đồng nghĩa đã có trong PO.js":"The PO may still be missing from PO.js",
+  "PO được đối chiếu":"Matched POs",
+  "Khớp cả số PO và mã SAP":"Both the PO number and SAP code match",
+  "Đang chờ GR":"Awaiting GR",
+  "Có PO, chưa có GR ròng":"PO recorded, no net goods receipt",
+  "Bộ lọc yêu cầu":"Request filters",
+  "ĐỐI CHIẾU NGUỒN DỮ LIỆU":"SOURCE RECONCILIATION",
+  "Báo cáo yêu cầu vật tư":"Material request report",
+  "Mã SAP, PO, tên vật tư, ghi chú":"SAP code, PO, material name or note",
+  "Tìm một hoặc nhiều mã...":"Search for one or more codes…",
+  "Trạng thái Request":"Request status",
+  "Tất cả":"All",
+  "Kết quả đối chiếu":"Match result",
+  "Chưa ghi số PO":"No PO number",
+  "PO chưa có trong PO.js":"PO missing from PO.js",
+  "PO khác mã SAP":"SAP code differs from PO",
+  "Có PO, chưa nhập GR":"PO found, no GR",
+  "Đã nhập một phần":"Partially received",
+  "Chưa tải dữ liệu PO":"PO data not loaded",
+  "Chưa tải dữ liệu GR":"GR data not loaded",
+  "Khác hoặc thiếu đơn vị":"Units differ or are missing",
+  "Số lượng hoặc dòng dữ liệu lỗi":"Invalid quantity or line",
+  "GR âm":"Negative GR",
+  "Thiếu mã SAP":"Missing SAP code",
+  "Tuần":"Week",
+  "Lọc yêu cầu theo tuần và năm":"Filter requests by week and year",
+  "Khu vực":"Hall",
+  "Tất cả Hall":"All halls",
+  "Ngày yêu cầu từ":"Request date from",
+  "Trạng thái:":"Status:",
+  "Tiến độ xử lý yêu cầu vật tư":"Material request progress",
+  "Chọn tab để tải dữ liệu Request.js.":"Open this tab to load Request.js.",
+  "Chỉ ghép tự động khi Request có số PO và khớp mã SAP trong PO.js.":"A request is matched automatically when both its PO number and SAP code match a line in PO.js.",
+  "Bảng yêu cầu và đối chiếu PO/GR":"Request and PO/GR reconciliation table",
+  "Ngày yêu cầu":"Request date",
+  "Mã SAP":"SAP code",
+  "SL yêu cầu":"Requested quantity",
+  "Trạng thái YC":"Request status",
+  "Ngày đặt PO":"PO order date",
+  "SL PO":"PO quantity",
+  "SL nhập GR":"GR quantity",
+  "Đã nhập (%)":"Received (%)",
+  "Đối chiếu":"Match result",
+  "Không có yêu cầu phù hợp bộ lọc.":"No requests match the filters.",
+  "Cuộn trang để tải thêm các yêu cầu":"Scroll to load more requests",
+  "Request.js được ghép với PO.js bằng":"Request.js is matched to PO.js by",
+  "số PO + mã SAP":"PO number and SAP code",
+  ", sau đó đối chiếu GR theo PO + Item + mã SAP. Dòng chưa ghi số PO không được tự gán theo mã vật tư vì có thể trùng nhiều đơn.":", then to GR by PO, item and SAP code. A material may occur on several orders, so requests without a PO number are left unmatched.",
+  "TỔNG QUAN YÊU CẦU · EUR":"REQUEST OVERVIEW · EUR",
+  "Dashboard yêu cầu vật tư":"Material request dashboard",
+  "Ngân sách yêu cầu, tiến độ mua hàng và các điểm cần xử lý.":"Request value, purchasing progress and items that need attention.",
+  "↻ Làm mới dữ liệu":"↻ Refresh data",
+  "Bộ lọc dashboard yêu cầu":"Request dashboard filters",
+  "Tìm một hoặc nhiều mã…":"Search for one or more codes…",
+  "Năm yêu cầu":"Request year",
+  "Tất cả năm":"All years",
+  "Tuần yêu cầu":"Request week",
+  "Trạng thái yêu cầu":"Request status",
+  "Phụ trách / Supplier":"Owner / Supplier",
+  "Loại đặt hàng":"Order type",
+  "Kết quả đối chiếu PO/GR":"PO/GR match result",
+  "Tổng quan yêu cầu theo bộ lọc":"Filtered request overview",
+  "Xu hướng yêu cầu":"Request trend",
+  "Giá trị EUR và số dòng trong từng kỳ":"EUR value and number of lines per period",
+  "Gộp theo":"Group by",
+  "Tháng":"Month",
+  "Năm":"Year",
+  "Chỉ số":"Measure",
+  "Giá trị EUR":"Value (EUR)",
+  "Số yêu cầu":"Request count",
+  "Phân bổ trạng thái":"Status breakdown",
+  "Số dòng yêu cầu · bấm trạng thái để lọc":"Request lines. Select a status to filter.",
+  "Top 10 vật tư theo giá trị":"Top 10 materials by value",
+  "Giá trị yêu cầu EUR, cộng theo mã SAP":"Request value in EUR, grouped by SAP code",
+  "Top 10 theo giá trị yêu cầu EUR":"Top 10 by request value in EUR",
+  "Tiến độ đối chiếu PO / GR":"PO / GR matching progress",
+  "Phân biệt chưa nhập, nhập thiếu và đã đủ":"No receipt, partial receipt and full receipt",
+  "Thời gian chờ xử lý":"Time waiting",
+  "Waiting for IR / GR · từ ngày yêu cầu":"Waiting for IR / GR, measured from the request date",
+  "Giá trị theo loại đặt hàng":"Value by order type",
+  "Giá trị yêu cầu EUR theo loại đặt hàng":"Request value in EUR by order type",
+  "Chi tiết theo bộ lọc":"Filtered details",
+  "Nhấp đúp hoặc nhấn Enter để xem đối chiếu.":"Double-click or press Enter to view the match.",
+  "Sắp xếp":"Sort by",
+  "Giá trị cao nhất":"Highest value",
+  "Ngày mới nhất":"Latest date",
+  "Tuần mới nhất":"Latest week",
+  "Chi tiết yêu cầu dashboard có thể cuộn":"Scrollable dashboard request details",
+  "‹ Trước":"‹ Previous",
+  "Sau ›":"Next ›",
+  "Giá trị EUR là giá trị yêu cầu trong Request.js, không phải giá trị GR hoặc chi phí thực tế. Không cộng lặp số lượng PO/GR qua nhiều yêu cầu cùng PO + SAP. Done có thể chỉ mới nhập một phần; xem biểu đồ đối chiếu để biết đã nhận đủ.":"Values in EUR come from requests in Request.js. Actual spending and GR values are tracked separately. Requests that share a PO and SAP code can refer to the same quantities. A Done request may be partially received. See the matching chart for full receipts.",
+  "Chi tiết yêu cầu":"Request details",
+  "Đóng ×":"Close ×",
+  "Đối chiếu PO và GR":"PO and GR matching",
+  "SL GR":"GR quantity",
+  "Tình trạng":"Receipt status",
+  "Xem PO trên tab PO/GR":"View PO on the PO / GR tab",
+  "Chi tiết dòng PO":"PO line details",
+  "Lịch sử nhập hàng liên quan":"Related goods receipts",
+  "Chứng từ GR":"GR document",
+  "Ngày nhập":"Receipt date",
+  "SL nhập/đảo":"Receipt / reversal quantity",
+  "Đơn vị":"Unit",
+  "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.":"The start date must be on or before the end date.",
+  "Thiếu Item hoặc mã vật tư":"Missing item or material code",
+  "Số lượng PO không hợp lệ":"Invalid PO quantity",
+  "Đơn vị PO/GR khác nhau hoặc còn thiếu; chưa có hệ số quy đổi":"PO and GR units differ or are missing. No conversion factor is available.",
+  "Số lượng GR không hợp lệ":"Invalid GR quantity",
+  "Số lượng GR âm":"Negative GR quantity",
+  "Đã đủ":"Fully received",
+  " mục đã chọn":" selected",
+  "Bỏ chọn tất cả":"Clear all selections",
+  "Xem chi tiết PO ":"View details for PO ",
+  "Tự tải khi cuộn · ":"Auto-load on scroll · ",
+  "Cuộn xuống để tải thêm dữ liệu":"Scroll down to load more rows",
+  "Đã hiển thị đến cuối danh sách":"End of the list",
+  " dòng PO đầu 48 · ":" PO lines starting with 48 · ",
+  " dòng được đọc từ PO.js · Nhấp đúp xem lịch sử GR":" lines read from PO.js · Double-click to view receipts",
+  "Nhà máy":"Plant",
+  "Người tạo":"Created by",
+  "Số lượng đặt":"Ordered quantity",
+  "Đã nhận":"Received",
+  "Tỷ lệ nhận":"Receipt percentage",
+  "Đơn giá":"Unit price",
+  "Lưu ý dữ liệu":"Data notes",
+  "Chưa có GR khớp PO + Item + mã vật tư":"No GR matches this PO, item and material code",
+  "Chưa có dữ liệu PO hợp lệ":"No valid PO data",
+  "Cần tải PO.js để đối chiếu":"Load PO.js to match receipts",
+  "Chưa có dữ liệu GR hợp lệ":"No valid GR data",
+  "Chưa có dữ liệu GR hợp lệ; chưa thể tính số lượng đã nhận":"No valid GR data. Received quantities are unavailable.",
+  " dòng PO đầu 48 / ":" PO lines starting with 48 / ",
+  " dòng trong PO.js":" lines in PO.js",
+  " · loại ":" · excluded ",
+  " dòng PO khác 48":" PO lines with other prefixes",
+  " dòng GR có mã vật tư khác PO":" GR lines with a different material from the PO",
+  " dòng GR thiếu số dòng chứng từ; được giữ để tránh bỏ nhầm":" GR lines without document item numbers retained for review",
+  " chứng từ GR trùng đã bỏ qua":" duplicate GR entries skipped",
+  " dòng PO có ngày không hợp lệ":" PO lines with invalid dates",
+  " dòng GR có số lượng không hợp lệ":" GR lines with invalid quantities",
+  " dòng PO cần kiểm tra đơn vị GR":" PO lines with GR units to review",
+  "Đã đọc ":"Read ",
+  " dòng PO, ":" PO lines, ",
+  " dòng GR · đối chiếu theo PO + Item + mã vật tư":" GR lines · matched by PO, item and material code",
+  "Nguồn dữ liệu cần kiểm tra":"Check the data sources",
+  "Có PO · chưa tải GR.js":"PO found · GR.js not loaded",
+  "Có PO · chưa nhập GR":"PO found · no receipt",
+  "Nhập một phần":"Partially received",
+  "GR âm · cần kiểm tra":"Negative GR · review",
+  "Khác hoặc thiếu đơn vị · cần kiểm tra":"Units differ or are missing · review",
+  "Số lượng hoặc dòng PO/GR không hợp lệ":"Invalid PO/GR line or quantity",
+  "Không có tuần":"No week",
+  " · chưa rõ năm":" · year unknown",
+  "Request.js không có dòng tiêu đề.":"Request.js has no header row.",
+  "Chưa có trạng thái":"No status",
+  "Chưa có phụ trách":"No owner",
+  "Chưa có loại đặt":"No order type",
+  "Chưa rõ kỳ":"Unknown period",
+  "0–7 ngày":"0–7 days",
+  "8–30 ngày":"8–30 days",
+  "31–60 ngày":"31–60 days",
+  "Trên 60 ngày":"Over 60 days",
+  "Lỗi: ":"Error: ",
+  " dòng · ":" rows · ",
+  " · cập nhật ":" · updated ",
+  "Đã kết nối PO / GR":"PO / GR connected",
+  "Nguồn PO / GR cần kiểm tra":"Check PO / GR sources",
+  "Đã cập nhật lúc ":"Updated at ",
+  "Chưa đủ nguồn PO và GR hợp lệ":"Valid PO and GR sources are required",
+  "Đang đọc PO.js và GR.js…":"Reading PO.js and GR.js…",
+  "Đang nạp dữ liệu":"Loading data",
+  "Tiền tệ":"Currency",
+  "Không có dữ liệu để xuất":"No data to export",
+  "chưa rõ ngày cập nhật":"update date unknown",
+  " yêu cầu":"  requests",
+  " yêu cầu · đã đọc Request.js":" requests · Request.js loaded",
+  "Đang tải Request.js...":"Loading Request.js…",
+  "Chi tiết yêu cầu ":"Request details for ",
+  "File nguồn: ":"Source file: ",
+  "Không có File Name":"No source file name",
+  "0 yêu cầu":"0 requests",
+  "Cuộn xuống để tải thêm các yêu cầu":"Scroll down to load more requests",
+  "Đã đến cuối danh sách yêu cầu":"End of the request list",
+  " yêu cầu · Nhấp đúp dòng để xem chi tiết":" requests · Double-click a row for details",
+  "Chưa ghi số PO: ":"No PO number: ",
+  " · Có PO nhưng chưa thấy trong PO.js: ":" · PO missing from PO.js: ",
+  " · Mã SAP khác PO: ":" · SAP code differs from PO: ",
+  " · Không ghép tự động theo mã SAP khi thiếu số PO.":" · A PO number is required for automatic matching.",
+  "Yêu cầu ":"Request ",
+  "File nguồn":"Source file",
+  "Mô tả":"Description",
+  "Số lượng yêu cầu":"Requested quantity",
+  "Tồn kho khi yêu cầu":"Stock at request time",
+  "Điểm đặt hàng":"Reorder point",
+  "Lô đặt hàng":"Order lot size",
+  "Giá (EUR)":"Price (EUR)",
+  "Giá trị (EUR)":"Value (EUR)",
+  "Nhóm mua hàng":"Purchasing group",
+  "Trạng thái trong file nguồn":"Source status",
+  "Ghi chú":"Note",
+  "Số PO trong Request":"PO number in request",
+  "Không có PO + mã SAP khớp trong nguồn đang tải":"No matching PO and SAP code in the loaded sources",
+  "% nhập/PO":"Received / ordered (%)",
+  "Phụ trách":"Owner",
+  "Đơn giá EUR":"Unit price (EUR)",
+  "Tồn tại lúc yêu cầu":"Stock at request time",
+  "Loại đặt":"Order type",
+  "STT dòng":"Source row",
+  "Trạng thái gốc trong nguồn":"Original source status",
+  "Cách tính giá trị EUR":"EUR valuation method",
+  "Chưa xác định":"Unknown",
+  "Đơn giá × SL yêu cầu":"Unit price × requested quantity",
+  "Không có yêu cầu phù hợp để xuất.":"No matching requests to export.",
+  "Chưa rõ năm":"Unknown year",
+  "Chưa có thông tin":"Unspecified",
+  "Không có dữ liệu theo bộ lọc.":"No data matches the filters.",
+  " yêu cầu · ":" requests · ",
+  " dòng thiếu giá trị":" lines without a value",
+  "Giá trị yêu cầu EUR theo kỳ":"Request value in EUR by period",
+  "Số dòng yêu cầu theo kỳ":"Request lines by period",
+  " thiếu giá trị":" missing values",
+  "Kỳ":"Period",
+  "Thiếu giá trị":"Missing values",
+  "Xem dữ liệu biểu đồ":"View chart data",
+  "Phân bổ ":"Breakdown of ",
+  " yêu cầu theo trạng thái":" requests by status",
+  "yêu cầu":"requests",
+  "Không có yêu cầu phù hợp.":"No matching requests.",
+  "Đang tải Request.js…":"Loading Request.js…",
+  "đã kết nối":"connected",
+  "cần kiểm tra nguồn":"check sources",
+  " mã SAP · ":" SAP codes · ",
+  " số PO":" PO numbers",
+  "Giá trị yêu cầu EUR: ":"Request value (EUR): ",
+  " dòng có giá trị hợp lệ · ":" lines with a valid value · ",
+  " dòng tính từ đơn giá × số lượng · ":" lines calculated from unit price × quantity · ",
+  " dòng chưa có giá trị, không cộng vào tổng. ":" lines without a value, excluded from the total. ",
+  "Thời gian chờ loại ":"Waiting time excludes ",
+  " dòng thiếu ngày và ":" lines without a date and ",
+  " dòng có ngày tương lai. ":" lines with a future date. ",
+  "Done bao gồm nhập thiếu; tiến độ đã nhận đủ được thống kê riêng.":"Done includes partial receipts. Full receipts are counted separately.",
+  "Tổng yêu cầu":"Total requests",
+  " mã SAP trong kỳ":" SAP codes in this period",
+  "Giá trị yêu cầu EUR":"Request value (EUR)",
+  " dòng có giá trị hợp lệ":" lines with a valid value",
+  "Theo trạng thái yêu cầu hiện tại":"Based on current request status",
+  " giá trị yêu cầu":" in request value",
+  "Đã nhận đủ / vượt":"Fully received or over-received",
+  "Yêu cầu khớp PO + SAP":"Requests matched by PO and SAP",
+  " số PO đã ghi":" recorded PO numbers",
+  "Cần kiểm tra đối chiếu":"Matches to review",
+  " yêu cầu chưa ghi số PO":" requests without a PO number",
+  "STT trong file":"Source row",
+  " dòng":"  rows",
+  "Ngôn ngữ giao diện":"Interface language",
+  "Nguồn {} không có dòng tiêu đề dạng mảng.":"Source {} has no header row.",
+  "Nguồn {} thiếu cột bắt buộc: {}":"Source {} is missing a required column: {}",
+  "Request.js thiếu cột: {}":"Request.js is missing a column: {}",
+  "Không tìm thấy biến dữ liệu: {}":"Data variable not found: {}",
+  "{} thiếu dấu đóng mảng. Vui lòng kiểm tra dấu ]; trong file.":"{} has an unclosed array. Check for the closing ]; in the file.",
+  "{} không đúng định dạng bảng.":"{} is not a valid table.",
+  "{} không chứa {} hợp lệ.":"{} does not contain valid data in {}.",
+  "Hết thời gian tải {}":"Loading timed out for {}",
+  "Không tải được {} từ cùng thư mục HTML":"Could not load {} from the HTML file's folder",
+  "Không tải được Request.js: {}":"Could not load Request.js: {}",
+  "File Request.js không hợp lệ: {}":"Invalid Request.js file: {}",
+  "Lỗi cấu trúc: {}":"Invalid structure: {}",
+};
+const translate=(text,lang)=>lang==="en"&&Object.hasOwn(english,text)?english[text]:text;
+const translateLabel=text=>translate(text,language);
+const locale=()=>language==="en"?"en-US":"vi-VN";
+const staticLabels=[];
+function collectStaticLabels(){
+  const walker=document.createTreeWalker(document.body,4); // SHOW_TEXT
+  while(walker.nextNode()){
+    const node=walker.currentNode,original=node.nodeValue,label=original.trim();
+    if(node.parentElement.closest("script, style")||!Object.hasOwn(english,label))continue;
+    const start=original.indexOf(label);
+    staticLabels.push(()=>{node.nodeValue=original.slice(0,start)+translateLabel(label)+original.slice(start+label.length)});
+  }
+  for(const node of document.querySelectorAll("[aria-label], [placeholder], [title]")){
+    for(const attr of ["aria-label","placeholder","title"]){
+      const label=node.getAttribute(attr);
+      if(Object.hasOwn(english,label))staticLabels.push(()=>node.setAttribute(attr,translateLabel(label)));
+    }
+  }
+}
+function renderStaticLabels(){
+  document.documentElement.lang=language;
+  for(const update of staticLabels)update();
+  for(const lang of ["vi","en"])id("lang-"+lang).setAttribute("aria-pressed",String(lang===language));
+}
+function formatters(){
+  numeric=new Intl.NumberFormat(locale(),{maximumFractionDigits:2});
+  euro=new Intl.NumberFormat(locale(),{style:"currency",currency:"EUR",maximumFractionDigits:2});
+  compact=new Intl.NumberFormat(locale(),{notation:"compact",maximumFractionDigits:1});
+}
+let numeric,euro,compact;
+formatters();
 const loadVersions={po:0,gr:0,request:0};
 const state={po:[],gr:[],allRows:[],rows:[],filtered:[],poUpdated:"",grUpdated:"",loaded:false,loading:false,
   start:0,visibleCount:0,size:50,sort:"age",direction:"desc",warnings:[],poError:"",grError:"",reportError:"",poVar:"",grVar:"",totalPO:0,excludedPO:0};
@@ -1114,7 +1526,7 @@ function filterValues(value){return (Array.isArray(value)?value:[value]).filter(
 function matchesFilter(selected,value){const values=filterValues(selected);return !values.length||values.includes(value)}
 function validRange(from,to,node){
   const valid=!from||!to||from<=to;
-  if(node){node.textContent=valid?"":"Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.";node.hidden=valid}
+  if(node){node.textContent=valid?"":translateLabel("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");node.hidden=valid}
   return valid;
 }
 function norm(text){return String(text??"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"")}
@@ -1177,12 +1589,24 @@ function calculateStatus(row){
   if(row.grQty>row.poQty+1e-8)return "excess";
   return "done";
 }
+function sourceError(message,detail=[]){
+  const render=lang=>{
+    let index=0;
+    return translate(message,lang).replace(/\{\}/g,()=>errorText(detail[index++],lang));
+  };
+  const error=Error(render("vi"));
+  error.localized=render;
+  return error;
+}
+function errorText(error,lang=language){
+  return error?.localized?.(lang)||error?.message||String(error??"");
+}
 function mapFields(source,kind){
-  if(!Array.isArray(source)||!Array.isArray(source[0]))throw Error("Nguồn "+kind.toUpperCase()+" không có dòng tiêu đề dạng mảng.");
+  if(!Array.isArray(source)||!Array.isArray(source[0]))throw sourceError("Nguồn {} không có dòng tiêu đề dạng mảng.",[kind.toUpperCase()]);
   const headers=source[0].map(String),out={};
   for(const [k,list] of Object.entries(aliases[kind]))out[k]=findCol(headers,list);
   for(const key of (kind==="po"?["po","item","material","poQty"]:["po","item","material","movement","qty"])){
-    if(out[key]<0)throw Error("Nguồn "+kind.toUpperCase()+" thiếu cột bắt buộc: "+aliases[kind][key][0]);
+    if(out[key]<0)throw sourceError("Nguồn {} thiếu cột bắt buộc: {}",[kind.toUpperCase(),aliases[kind][key][0]]);
   }
   return out;
 }
@@ -1239,11 +1663,11 @@ function buildReport(poData,grData,allow105=false,only48=true){
     if(unitMismatch)unitMismatches++;
     const grQty=unitMismatch?NaN:sumQuantities(related.map(r=>r.qty));
     const issues=[];
-    if(!item||!material)issues.push("Thiếu Item hoặc mã vật tư");
-    if(!Number.isFinite(poQty)||poQty<=0)issues.push("Số lượng PO không hợp lệ");
-    if(unitMismatch)issues.push("Đơn vị PO/GR khác nhau hoặc còn thiếu; chưa có hệ số quy đổi");
-    if(related.some(r=>!Number.isFinite(r.qty)))issues.push("Số lượng GR không hợp lệ");
-    if(grQty<0)issues.push("Số lượng GR âm");
+    if(!item||!material)issues.push(translateLabel("Thiếu Item hoặc mã vật tư"));
+    if(!Number.isFinite(poQty)||poQty<=0)issues.push(translateLabel("Số lượng PO không hợp lệ"));
+    if(unitMismatch)issues.push(translateLabel("Đơn vị PO/GR khác nhau hoặc còn thiếu; chưa có hệ số quy đổi"));
+    if(related.some(r=>!Number.isFinite(r.qty)))issues.push(translateLabel("Số lượng GR không hợp lệ"));
+    if(grQty<0)issues.push(translateLabel("Số lượng GR âm"));
     const latest=related.find(x=>x.date)?.date||"";
     const bill=(related.find(x=>x.bill)||{}).bill||"";
     const row={po,item,material,description:String(cell(raw,p.description)).trim(),
@@ -1263,7 +1687,7 @@ function buildReport(poData,grData,allow105=false,only48=true){
   return {rows,ignored,duplicates,missingReceiptItem,mismatch,invalidDate,invalidQty,unitMismatches,excludedPO,totalPO:poData.length-1,totalGR:grData.length-1};
 }
 function pct(v){return Number.isFinite(v)?numeric.format(v)+"%":"—"}
-function statusText(s){return {none:"Chưa nhận",partial:"Nhận một phần",done:"Đã đủ",excess:"Nhận vượt",invalid:"Cần kiểm tra"}[s]||s}
+function statusText(s){return translateLabel({none:"Chưa nhận",partial:"Nhận một phần",done:"Đã đủ",excess:"Nhận vượt",invalid:"Cần kiểm tra"}[s]||s)}
 function sortValue(r,key){if(key==="lastGr")return r.latestGr;return r[key]}
 function searchMatch(r,value){
   const terms=foldText(value).split(/[,;\n|]+/).map(t=>t.trim()).filter(Boolean);
@@ -1314,9 +1738,12 @@ function refreshMultiFilter(name){
   }
   const selected=filterValues(selectedValues(name));
   const labels=options.filter(o=>selected.includes(o.value)).map(o=>name==="po-week"?weekText(o.value):o.textContent);
-  ui.summary.textContent=labels.length?labels.length===1?labels[0]:labels.length+" mục đã chọn":"Tất cả";
-  ui.summary.title=labels.join("; ")||"Tất cả";
-  ui.summary.setAttribute("aria-label",ui.label+": "+ui.summary.textContent);
+  ui.summary.textContent=labels.length?labels.length===1?labels[0]:labels.length+translateLabel(" mục đã chọn"):translateLabel("Tất cả");
+  ui.summary.title=labels.join("; ")||translateLabel("Tất cả");
+  const label=ui.label?.textContent||name;
+  ui.summary.setAttribute("aria-label",label+": "+ui.summary.textContent);
+  ui.list.setAttribute("aria-label",label);
+  ui.clear.textContent=translateLabel("Bỏ chọn tất cả");
   for(const input of ui.list.querySelectorAll("input"))input.checked=selected.includes(input.value);
 }
 function refreshAllMultiFilters(){for(const name of multiFilters.keys())refreshMultiFilter(name)}
@@ -1328,12 +1755,12 @@ function setupMultiFilters(){
     for(const option of Array.from(select.options))option.selected=Boolean(current&&current!=="all"&&option.value===current);
     const details=document.createElement("details"),summary=document.createElement("summary"),box=document.createElement("div");
     details.className="multi-filter";box.className="multi-options";
-    const label=select.parentElement.querySelector("label")?.textContent||name;
-    const clear=document.createElement("button");clear.type="button";clear.className="ghost-link";clear.textContent="Bỏ chọn tất cả";
+    const label=select.parentElement.querySelector("label");
+    const clear=document.createElement("button");clear.type="button";clear.className="ghost-link";clear.textContent=translateLabel("Bỏ chọn tất cả");
     clear.addEventListener("click",()=>{for(const o of Array.from(select.options))o.selected=false;refreshMultiFilter(name);select.dispatchEvent(new Event("change",{bubbles:true}))});
-    const list=document.createElement("div");list.setAttribute("role","group");list.setAttribute("aria-label",label);
+    const list=document.createElement("div");list.setAttribute("role","group");
     box.append(clear,list);details.append(summary,box);select.parentElement.appendChild(details);
-    multiFilters.set(name,{select,details,summary,list,label,signature:""});
+    multiFilters.set(name,{select,details,summary,list,label,clear,signature:""});
     select.addEventListener("change",()=>refreshMultiFilter(name));refreshMultiFilter(name);
     details.addEventListener("toggle",()=>{if(details.open)for(const other of multiFilters.values())if(other.details!==details)other.details.open=false});
   }
@@ -1371,7 +1798,7 @@ function appendRows(rows){
   const fragment=document.createDocumentFragment();
   for(const r of rows){
     const tr=document.createElement("tr");tr.tabIndex=0;
-    tr.setAttribute("aria-label","Xem chi tiết PO "+r.po+" Item "+r.item);
+    tr.setAttribute("aria-label",translateLabel("Xem chi tiết PO ")+r.po+" Item "+r.item);
     tr.addEventListener("dblclick",()=>openDetail(r));
     tr.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();openDetail(r)}});
     tr.dataset.reportRow=r.key;td(tr,weekText(r.week),"po-week");
@@ -1391,19 +1818,19 @@ function appendRows(rows){
     outer.appendChild(label);progress.appendChild(outer);
     td(tr,fmt(r.remain),"number");
     const status=td(tr,"");const tag=document.createElement("span");
-    tag.className="tag "+r.status;tag.textContent=statusText(r.status);tag.title=(r.issues||[]).join(" · ");status.appendChild(tag);
+    tag.className="tag "+r.status;tag.textContent=statusText(r.status);tag.title=(r.issues||[]).map(translateLabel).join(" · ");status.appendChild(tag);
     fragment.appendChild(tr);
   }
   id("report-body").appendChild(fragment);
 }
 function updateVisibleStatus(){
   const total=state.filtered.length,start=state.start,shown=state.visibleCount;
-  id("page-summary").textContent=total?fmt(start+1)+"–"+fmt(start+shown)+" / "+fmt(total)+" dòng":"0 dòng";
-  id("page-indicator").textContent=total?(start===0&&shown<total?"Tự tải khi cuộn · ":"")+
+  id("page-summary").textContent=total?fmt(start+1)+"–"+fmt(start+shown)+" / "+fmt(total)+translateLabel(" dòng"):translateLabel("0 dòng");
+  id("page-indicator").textContent=total?(start===0&&shown<total?translateLabel("Tự tải khi cuộn · "):"")+
     fmt(start+shown)+"/"+fmt(total):"0 / 0";
   id("first").disabled=start===0&&shown<=state.size;
   id("last").disabled=start+shown>=total;
-  id("load-sentinel").textContent=start+shown<total?"Cuộn xuống để tải thêm dữ liệu":"Đã hiển thị đến cuối danh sách";
+  id("load-sentinel").textContent=start+shown<total?translateLabel("Cuộn xuống để tải thêm dữ liệu"):translateLabel("Đã hiển thị đến cuối danh sách");
 }
 function showWindow(start,count){
   const total=state.filtered.length;
@@ -1415,12 +1842,12 @@ function showWindow(start,count){
   updateVisibleStatus();
 }
 function loadNextBatch(){return moveReportWindow("po",1)}
-function render(){
+function render({keepPage=false}={}){
   const filters=options(),list=validRange(filters.from,filters.to,id("po-filter-error"))?sortRows(filteredRows(state.rows,filters),state.sort,state.direction):[];
   state.filtered=list;updateKPI(list);
-  showWindow(0,Math.min(list.length,state.size));
+  showWindow(keepPage?state.start:0,keepPage?state.visibleCount:Math.min(list.length,state.size));
   id("result-summary").textContent=fmt(list.length)+" / "+fmt(state.rows.length)+
-    " dòng PO đầu 48 · "+fmt(state.totalPO)+" dòng được đọc từ PO.js · Nhấp đúp xem lịch sử GR";
+    translateLabel(" dòng PO đầu 48 · ")+fmt(state.totalPO)+translateLabel(" dòng được đọc từ PO.js · Nhấp đúp xem lịch sử GR");
   id("current-count").textContent=fmt(list.length);
   updateQuickTabs();
   document.querySelectorAll("th button[data-sort]").forEach(button=>{
@@ -1431,12 +1858,12 @@ function render(){
 }
 function openDetail(r){
   id("details-title").textContent="PO "+r.po+" · Item "+r.item+" · "+r.material;
-  const props=[["Tên vật tư",r.description],["Nhà cung cấp",r.supplier],
-    ["Nhà máy",r.plant],["Người tạo",r.buyer],["Ngày PO",displayDate(r.poDate)],
-    ["Số lượng đặt",fmt(r.poQty)+" "+r.unit],["Đã nhận",fmt(r.grQty)+" "+r.unit],
-    ["Chưa nhận",fmt(r.remain)+" "+r.unit],["Tỷ lệ nhận",pct(r.percent)],
-    ["Ngày chờ",r.status==="done"||r.status==="excess"?"—":fmt(r.age)],["Đơn giá",fmt(r.netPrice)+" "+r.currency],
-    ["Tình trạng",statusText(r.status)],["Lưu ý dữ liệu",(r.issues||[]).join(" · ")||"—"]];
+  const props=[[translateLabel("Tên vật tư"),r.description],[translateLabel("Nhà cung cấp"),r.supplier],
+    [translateLabel("Nhà máy"),r.plant],[translateLabel("Người tạo"),r.buyer],[translateLabel("Ngày PO"),displayDate(r.poDate)],
+    [translateLabel("Số lượng đặt"),fmt(r.poQty)+" "+r.unit],[translateLabel("Đã nhận"),fmt(r.grQty)+" "+r.unit],
+    [translateLabel("Chưa nhận"),fmt(r.remain)+" "+r.unit],[translateLabel("Tỷ lệ nhận"),pct(r.percent)],
+    [translateLabel("Ngày chờ"),r.status==="done"||r.status==="excess"?"—":fmt(r.age)],[translateLabel("Đơn giá"),fmt(r.netPrice)+" "+r.currency],
+    [translateLabel("Tình trạng"),statusText(r.status)],[translateLabel("Lưu ý dữ liệu"),(r.issues||[]).map(translateLabel).join(" · ")||"—"]];
   const root=id("detail-fields");root.replaceChildren();
   for(const [label,value] of props){const box=document.createElement("div");box.className="detail-cell";
     const l=document.createElement("label");l.textContent=label;const v=document.createElement("strong");v.textContent=value||"—";
@@ -1445,49 +1872,58 @@ function openDetail(r){
   for(const x of r.receipts){const tr=document.createElement("tr");
     for(const v of [x.doc||"—",displayDate(x.date),x.movement,fmt(x.qty),x.unit,x.bill||"—"])td(tr,v);
     body.appendChild(tr)}
-  if(!r.receipts.length){const row=document.createElement("tr"),empty=td(row,"Chưa có GR khớp PO + Item + mã vật tư");
+  if(!r.receipts.length){const row=document.createElement("tr"),empty=td(row,translateLabel("Chưa có GR khớp PO + Item + mã vật tư"));
     empty.colSpan=6;body.appendChild(row)}
   id("details-dialog").showModal();
 }
+function renderPODataStatus(){
+  const info=state.reportInfo;
+  if(!info){
+    id("dataset-summary").textContent=state.reportError?translateLabel("Nguồn dữ liệu cần kiểm tra"):translateLabel("Chưa có dữ liệu PO hợp lệ");
+    id("join-note").textContent=errorText(state.reportError||state.poError)||translateLabel("Cần tải PO.js để đối chiếu");
+    return;
+  }
+  id("dataset-summary").textContent=fmt(info.rows.length)+translateLabel(" dòng PO đầu 48 / ")+
+    fmt(info.totalPO)+translateLabel(" dòng trong PO.js")+(info.excludedPO?
+    translateLabel(" · loại ")+fmt(info.excludedPO)+translateLabel(" dòng PO khác 48"):"");
+  const warnings=[];
+  if(!state.gr.length)warnings.push(translateLabel("Chưa có dữ liệu GR hợp lệ; chưa thể tính số lượng đã nhận"));
+  for(const [count,message] of [
+    [info.mismatch," dòng GR có mã vật tư khác PO"],
+    [info.missingReceiptItem," dòng GR thiếu số dòng chứng từ; được giữ để tránh bỏ nhầm"],
+    [info.duplicates," chứng từ GR trùng đã bỏ qua"],
+    [info.invalidDate," dòng PO có ngày không hợp lệ"],
+    [info.invalidQty," dòng GR có số lượng không hợp lệ"],
+    [info.unitMismatches," dòng PO cần kiểm tra đơn vị GR"]
+  ])if(count)warnings.push(fmt(count)+translateLabel(message));
+  state.warnings=warnings;
+  id("join-note").textContent=warnings.length?warnings.join(" · "):
+    translateLabel("Đã đọc ")+fmt(info.totalPO)+translateLabel(" dòng PO, ")+fmt(info.totalGR)+translateLabel(" dòng GR · đối chiếu theo PO + Item + mã vật tư");
+}
 function reportFresh(){
   state.reportError="";
-  state.rows=[];state.allRows=[];state.totalPO=0;state.excludedPO=0;state.warnings=[];
+  state.rows=[];state.allRows=[];state.totalPO=0;state.excludedPO=0;state.warnings=[];state.reportInfo=null;
   try{
-    if(!state.po.length){
-      id("dataset-summary").textContent="Chưa có dữ liệu PO hợp lệ";
-      id("join-note").textContent=state.poError||"Cần tải PO.js để đối chiếu";
-    }else{
+    if(state.po.length){
       const emptyGR=[Object.values(aliases.gr).map(names=>names[0])];
       const info=buildReport(state.po,state.gr.length?state.gr:emptyGR,id("include-105").checked,false);
       state.allRows=info.rows;state.rows=info.rows.filter(row=>row.po.startsWith("48"));
-      info.excludedPO=info.rows.length-state.rows.length;info.rows=state.rows;state.totalPO=info.totalPO;state.excludedPO=info.excludedPO;state.warnings=[];
+      info.excludedPO=info.rows.length-state.rows.length;info.rows=state.rows;
+      state.totalPO=info.totalPO;state.excludedPO=info.excludedPO;state.reportInfo=info;
       if(!state.gr.length){
         for(const row of state.allRows){
           row.grQty=NaN;row.percent=NaN;row.remain=NaN;row.status="invalid";
           row.issues.push("Chưa có dữ liệu GR hợp lệ");
         }
-        state.warnings.push("Chưa có dữ liệu GR hợp lệ; chưa thể tính số lượng đã nhận");
       }
-      id("dataset-summary").textContent=fmt(info.rows.length)+" dòng PO đầu 48 / "+
-        fmt(info.totalPO)+" dòng trong PO.js"+(info.excludedPO?
-          " · loại "+fmt(info.excludedPO)+" dòng PO khác 48":"");
-      if(info.mismatch)state.warnings.push(info.mismatch+" dòng GR có mã vật tư khác PO");
-      if(info.missingReceiptItem)state.warnings.push(info.missingReceiptItem+" dòng GR thiếu số dòng chứng từ; được giữ để tránh bỏ nhầm");
-      if(info.duplicates)state.warnings.push(info.duplicates+" chứng từ GR trùng đã bỏ qua");
-      if(info.invalidDate)state.warnings.push(info.invalidDate+" dòng PO có ngày không hợp lệ");
-      if(info.invalidQty)state.warnings.push(info.invalidQty+" dòng GR có số lượng không hợp lệ");
-      if(info.unitMismatches)state.warnings.push(info.unitMismatches+" dòng PO cần kiểm tra đơn vị GR");
-      id("join-note").textContent=state.warnings.length?state.warnings.join(" · "):
-        "Đã đọc "+fmt(info.totalPO)+" dòng PO, "+fmt(info.totalGR)+" dòng GR · đối chiếu theo PO + Item + mã vật tư";
     }
   }catch(err){
-    state.reportError=err.message;
-    id("load-state").textContent=err.message;id("join-note").textContent=err.message;
-    id("dataset-summary").textContent="Nguồn dữ liệu cần kiểm tra";
-    state.rows=[];state.allRows=[];state.totalPO=0;state.excludedPO=0;
+    state.reportError=err;
+    state.rows=[];state.allRows=[];state.totalPO=0;state.excludedPO=0;state.reportInfo=null;
   }
-  updateSelect("supplier-filter",state.rows.map(x=>x.supplier),"Tất cả nhà cung cấp");
-  updateSelect("po-week",state.rows.map(x=>x.week),"Tất cả tuần");
+  renderPODataStatus();
+  updateSelect("supplier-filter",state.rows.map(x=>x.supplier),translateLabel("Tất cả nhà cung cấp"));
+  updateSelect("po-week",state.rows.map(x=>x.week),translateLabel("Tất cả tuần"));
   render();
   if(requestState.data.length)rebuildRequests();
 }
@@ -1536,9 +1972,12 @@ function requestWeekYear(filename,date,week){
   const iso=poWeek(date);
   return iso&&"WK"+iso.slice(-2)===week?iso.slice(0,4):date.slice(0,4);
 }
-function requestWeekLabel(key){
-  if(key==="__no_week__")return "Không có tuần";
-  return /^\d{4}-W\d{2}$/.test(key)?weekText(key):key+" · chưa rõ năm";
+function requestWeekLabel(key,lang=language){
+  if(key==="__no_week__")return translate("Không có tuần",lang);
+  return /^\d{4}-W\d{2}$/.test(key)?weekText(key):key+translate(" · chưa rõ năm",lang);
+}
+function displayRequestWeek(row){
+  return row.weekKey?requestWeekLabel(row.weekKey):row.weekLabel||"—";
 }
 function requestStatusClass(status){
   const key=foldText(status).trim();
@@ -1546,12 +1985,12 @@ function requestStatusClass(status){
 }
 function buildRequestReport(source,poRows,opts={}){
   if(!Array.isArray(source)||!Array.isArray(source[0]))
-    throw Error("Request.js không có dòng tiêu đề.");
+    throw sourceError("Request.js không có dòng tiêu đề.");
   const header=source[0],cols={};
   for(const [key,names] of Object.entries(REQUEST_COLUMNS))
     cols[key]=findCol(header,names);
   for(const key of ["sap","date","qty","status","po"]){
-    if(cols[key]<0)throw Error("Request.js thiếu cột: "+REQUEST_COLUMNS[key][0]);
+    if(cols[key]<0)throw sourceError("Request.js thiếu cột: {}",[REQUEST_COLUMNS[key][0]]);
   }
   const byPO=new Map();
   for(const p of poRows||[]){
@@ -1596,7 +2035,7 @@ function buildRequestReport(source,poRows,opts={}){
     };
     r.weekYear=requestWeekYear(r.file,r.date,r.week);
     r.weekKey=r.week?(r.weekYear?r.weekYear+"-W"+r.week.slice(2):r.week):"";
-    r.weekLabel=r.week?requestWeekLabel(r.weekKey):"—";
+    r.weekLabel=r.week?requestWeekLabel(r.weekKey,"vi"):"—";
     r.sourceStatus=r.status;
     if(r.po){
       r.status=["partial","complete"].includes(r.link)?"Done":r.link==="no-gr"?"Waiting for GR":"Cần kiểm tra";
@@ -1672,19 +2111,19 @@ function buildRequestDashboard(rows,{period="week",today=todayISO()}={}){
     if(row.link==="complete"){metrics.complete++;metrics.completeValue+=value??0}
     if(row.link==="missing"){metrics.unplaced++;metrics.unplacedValue+=value??0}
     if(row.status==="Cần kiểm tra"||!["missing","no-gr","partial","complete"].includes(row.link))metrics.checks++;
-    add(groups.status,row.status||"__unknown__",row.status||"Chưa có trạng thái",row,value);
-    add(groups.link,row.link,REQUEST_LINK_LABELS[row.link]||row.link,row,value);
-    add(groups.material,row.sap||"__unknown__",row.sap?row.sap+" · "+row.description:"Thiếu mã SAP",row,value);
-    add(groups.supplier,row.supplier||"__unknown__",row.supplier||"Chưa có phụ trách",row,value);
-    add(groups.orderType,row.orderType||"__unknown__",row.orderType||"Chưa có loại đặt",row,value);
+    add(groups.status,row.status||"__unknown__",row.status?translateLabel(row.status):translateLabel("Chưa có trạng thái"),row,value);
+    add(groups.link,row.link,translateLabel(REQUEST_LINK_LABELS[row.link]||row.link),row,value);
+    add(groups.material,row.sap||"__unknown__",row.sap?row.sap+" · "+row.description:translateLabel("Thiếu mã SAP"),row,value);
+    add(groups.supplier,row.supplier||"__unknown__",row.supplier||translateLabel("Chưa có phụ trách"),row,value);
+    add(groups.orderType,row.orderType||"__unknown__",row.orderType||translateLabel("Chưa có loại đặt"),row,value);
     const key=period==="year"?requestYear(row):period==="month"?(row.date||"").slice(0,7):row.weekKey;
-    const label=period==="week"?(key?requestWeekLabel(key):"Không có tuần"):key&&key!=="__unknown__"?key:"Chưa rõ kỳ";
+    const label=period==="week"?(key?requestWeekLabel(key):translateLabel("Không có tuần")):key&&key!=="__unknown__"?key:translateLabel("Chưa rõ kỳ");
     add(groups.trend,key||"__unknown__",label,row,value);
     if(["Waiting for IR","Waiting for GR"].includes(row.status)){
       const days=row.date?Math.floor((Date.parse(today+"T00:00:00Z")-Date.parse(row.date+"T00:00:00Z"))/86400000):NaN;
       if(!Number.isFinite(days))metrics.undated++;
       else if(days<0)metrics.future++;
-      else{const bucket=days<=7?"0–7 ngày":days<=30?"8–30 ngày":days<=60?"31–60 ngày":"Trên 60 ngày";add(groups.aging,bucket,bucket,row,value)}
+      else{const bucket=days<=7?"0–7 ngày":days<=30?"8–30 ngày":days<=60?"31–60 ngày":"Trên 60 ngày";add(groups.aging,bucket,translateLabel(bucket),row,value)}
     }
   }
   metrics.materials=metrics.materials.size;metrics.pos=metrics.pos.size;
@@ -1706,7 +2145,7 @@ function fromJSText(text,globalNames){
     const found=new RegExp("window\\."+candidate+"\\s*=\\s*\\[").exec(text);
     if(found){name=candidate;match=found;break}
   }
-  if(!match)throw Error("Không tìm thấy biến dữ liệu: "+names.map(n=>"window."+n).join(" hoặc "));
+  if(!match)throw sourceError("Không tìm thấy biến dữ liệu: {}",[names.map(n=>"window."+n).join(", ")]);
   const start=match.index+match[0].lastIndexOf("[");
   let depth=0,inString=false,escaped=false,end=-1;
   for(let i=start;i<text.length;i++){
@@ -1721,9 +2160,10 @@ function fromJSText(text,globalNames){
     if(c==="[")depth++;
     if(c==="]"){depth--;if(depth===0){end=i+1;break}}
   }
-  if(end<0)throw Error(name+" thiếu dấu đóng mảng. Vui lòng kiểm tra dấu ]; trong file.");
-  const array=JSON.parse(text.slice(start,end));
-  if(!isTable(array))throw Error(name+" không đúng định dạng bảng.");
+  if(end<0)throw sourceError("{} thiếu dấu đóng mảng. Vui lòng kiểm tra dấu ]; trong file.",[name]);
+  let array;
+  try{array=JSON.parse(text.slice(start,end))}catch{throw sourceError("{} không đúng định dạng bảng.",[name])}
+  if(!isTable(array))throw sourceError("{} không đúng định dạng bảng.",[name]);
   // Separate PO and GR timestamps are preferred over the older common field.
   const stampNames=names.includes("duLieuGR")?SOURCE_TIMESTAMPS.gr:
     names.includes("duLieuRequest")?SOURCE_TIMESTAMPS.request:SOURCE_TIMESTAMPS.po;
@@ -1760,13 +2200,13 @@ async function readScript(filename,globalNames){
       if(error||!selected){
         for(const [name,value] of previous)window[name]=value;
         for(const [name,value] of oldStamps)window[name]=value;
-        reject(Error(error||filename+" không chứa "+names.map(n=>"window."+n).join(" hoặc ")+" hợp lệ."));
+        reject(error||sourceError("{} không chứa {} hợp lệ.",[filename,names.map(n=>"window."+n).join(", ")]));
         return;
       }
       resolve({data,updated:String(updated||""),globalName:selected});
     }
-    const timeout=setTimeout(()=>finish("Hết thời gian tải "+filename),45000);
-    script.onerror=()=>finish("Không tải được "+filename+" từ cùng thư mục HTML");
+    const timeout=setTimeout(()=>finish(sourceError("Hết thời gian tải {}",[filename])),45000);
+    script.onerror=()=>finish(sourceError("Không tải được {} từ cùng thư mục HTML",[filename]));
     script.onload=()=>finish("");
     script.src=filename+"?t="+Date.now();
     script.async=true;
@@ -1781,26 +2221,31 @@ function acceptSource(kind,result){
 }
 function rejectSource(kind,error){
   state[kind]=[];state[kind+"Updated"]="";state[kind+"Var"]="";
-  state[kind+"Error"]=error.message||String(error);
+  state[kind+"Error"]=error;
 }
 function updateSourceStatus(){
-  const errors=[state.poError,state.grError,state.reportError].filter(Boolean);
+  if(state.loading){
+    id("load-state").textContent=translateLabel("Đang đọc PO.js và GR.js…");
+    id("source-status").textContent=translateLabel("Đang nạp dữ liệu");
+    return;
+  }
+  const errors=[state.poError,state.grError,state.reportError].filter(Boolean).map(error=>errorText(error));
   state.loaded=Boolean(state.po.length&&state.gr.length&&!errors.length);
   for(const kind of ["po","gr"]){
     id(kind+"-update").textContent=kind.toUpperCase()+": "+(state[kind+"Updated"]||"—");
-    id(kind+"-source-note").textContent=state[kind+"Error"]?"Lỗi: "+state[kind+"Error"]:
-      fmt(Math.max(0,state[kind].length-1))+" dòng · "+state[kind+"Var"]+" · cập nhật "+(state[kind+"Updated"]||"—");
+    id(kind+"-source-note").textContent=state[kind+"Error"]?translateLabel("Lỗi: ")+errorText(state[kind+"Error"]):
+      fmt(Math.max(0,state[kind].length-1))+translateLabel(" dòng · ")+state[kind+"Var"]+translateLabel(" · cập nhật ")+(state[kind+"Updated"]||"—");
   }
   id("status-dot").className="status-dot "+(state.loaded?"ready":"error");
-  id("source-status").textContent=state.loaded?"Đã kết nối PO / GR":"Nguồn PO / GR cần kiểm tra";
-  id("load-state").textContent=state.loaded?"Đã cập nhật lúc "+new Date().toLocaleTimeString("vi-VN"):
-    errors.join(" · ")||"Chưa đủ nguồn PO và GR hợp lệ";
+  id("source-status").textContent=state.loaded?translateLabel("Đã kết nối PO / GR"):translateLabel("Nguồn PO / GR cần kiểm tra");
+  id("load-state").textContent=state.loaded?translateLabel("Đã cập nhật lúc ")+state.lastChecked.toLocaleTimeString(locale()):
+    errors.join(" · ")||translateLabel("Chưa đủ nguồn PO và GR hợp lệ");
 }
 async function loadAll(){
   if(state.loading||document.hidden)return;
   const version={po:++loadVersions.po,gr:++loadVersions.gr};
-  state.loading=true;id("reload-btn").disabled=true;id("load-state").textContent="Đang đọc PO.js và GR.js…";
-  id("source-status").textContent="Đang nạp dữ liệu";
+  state.loading=true;id("reload-btn").disabled=true;id("load-state").textContent=translateLabel("Đang đọc PO.js và GR.js…");
+  id("source-status").textContent=translateLabel("Đang nạp dữ liệu");
   try{
     try{
       const po=await readScript("PO.js",SOURCE_NAMES.po);
@@ -1812,7 +2257,7 @@ async function loadAll(){
     }catch(e){if(version.gr===loadVersions.gr)rejectSource("gr",e)}
     reportFresh();
     if(["request","dashboard"].includes(activeReportTab))await loadRequestFile();
-  }finally{state.loading=false;id("reload-btn").disabled=false;updateSourceStatus();renderRequestDashboard()}
+  }finally{state.loading=false;state.lastChecked=new Date();id("reload-btn").disabled=false;updateSourceStatus();renderRequestDashboard()}
 }
 async function loadSelected(file,kind){
   if(!file)return;
@@ -1822,7 +2267,7 @@ async function loadSelected(file,kind){
     if(version!==loadVersions[kind])return;
     acceptSource(kind,result);
   }catch(err){if(version!==loadVersions[kind])return;rejectSource(kind,err)}
-  reportFresh();updateSourceStatus();
+  state.lastChecked=new Date();reportFresh();updateSourceStatus();
 }
 function colName(i){let name="";for(let n=i+1;n>0;n=Math.floor((n-1)/26))name=String.fromCharCode(65+(n-1)%26)+name;return name}
 function xml(v){return escapeText(v)}
@@ -1839,7 +2284,7 @@ function cellsXML(values,rowNum,formats={}){
 }
 function workbookColumns(headers){
   return '<cols>'+headers.map((label,i)=>{
-    const width=/Tên vật tư|Mô tả|File nguồn|Ghi chú|Trạng thái gốc|Cách tính/.test(label)?42:/Trạng thái|Kết quả|Nhà cung cấp|Phụ trách/.test(label)?24:/Số PO|Mã vật tư|Mã SAP|Tuần/.test(label)?18:15;
+    const width=/Tên vật tư|Mô tả|File nguồn|Ghi chú|Trạng thái gốc|Cách tính|Material name|Description|Source file|Original source status|valuation method|^Note$/i.test(label)?42:/Trạng thái|Kết quả|Nhà cung cấp|Phụ trách|status|match result|supplier|owner/i.test(label)?24:/Số PO|Mã vật tư|Mã SAP|Tuần|PO number|Material code|SAP code|week/i.test(label)?18:15;
     return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+width+'" customWidth="1"/>';
   }).join("")+'</cols>';
 }
@@ -1883,9 +2328,9 @@ function zipEncode(entries){
   return new Blob(output,{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
 }
 function makeXlsx(rows){
-  const columns=["Tuần PO","Số PO","Item","Mã vật tư","Tên vật tư","Ngày PO","SL đặt","SL nhận",
-    "Ngày GR gần nhất","Vận đơn","Ngày chờ","% nhận","SL còn thiếu",
-    "Trạng thái","Nhà cung cấp","Nhà máy","Người tạo","Đơn vị","Đơn giá","Tiền tệ"];
+  const columns=[translateLabel("Tuần PO"),translateLabel("Số PO"),"Item",translateLabel("Mã vật tư"),translateLabel("Tên vật tư"),translateLabel("Ngày PO"),translateLabel("SL đặt"),translateLabel("SL nhận"),
+    translateLabel("Ngày GR gần nhất"),translateLabel("Vận đơn"),translateLabel("Ngày chờ"),translateLabel("% nhận"),translateLabel("SL còn thiếu"),
+    translateLabel("Trạng thái"),translateLabel("Nhà cung cấp"),translateLabel("Nhà máy"),translateLabel("Người tạo"),translateLabel("Đơn vị"),translateLabel("Đơn giá"),translateLabel("Tiền tệ")];
   const grid=[columns,...rows.map(r=>[weekText(r.week),r.po,r.item,r.material,r.description,xlsxDate(r.poDate),
     r.poQty,r.grQty,xlsxDate(r.latestGr),r.bill,
     r.status==="done"||r.status==="excess"?null:r.age,
@@ -1909,7 +2354,7 @@ function makeXlsx(rows){
     ["xl/worksheets/sheet1.xml",worksheets]]);
 }
 function exportXlsx(){
-  if(!state.filtered.length){id("load-state").textContent="Không có dữ liệu để xuất";return}
+  if(!state.filtered.length){id("load-state").textContent=translateLabel("Không có dữ liệu để xuất");return}
   const blob=makeXlsx(state.filtered),url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download="PO_GR_Report_"+todayISO()+".xlsx";document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -1973,13 +2418,15 @@ function setReportTab(next){
   // Hide the prior tab's floating header immediately on tab changes.
   scheduleFixedHeaders();
 }
-function updateRequestSource(message,error=false){
+function updateRequestSource({keepPage=false}={}){
   const status=id("request-source-status");
-  status.textContent=message;status.classList.toggle("danger",error);
-  id("request-source-update").textContent="Request.js: "+(requestState.updated||"chưa rõ ngày cập nhật");
+  status.textContent=errorText(requestState.sourceError)||(requestState.loading?translateLabel("Đang tải Request.js..."):
+    requestState.loaded?fmt(requestState.rows.length)+translateLabel(" yêu cầu · đã đọc Request.js"):translateLabel("Chưa đọc Request.js"));
+  status.classList.toggle("danger",Boolean(requestState.sourceError));
+  id("request-source-update").textContent="Request.js: "+(requestState.updated||translateLabel("chưa rõ ngày cập nhật"));
   id("request-tab-count").textContent=requestState.loaded?
     "("+fmt(requestState.rows.length)+")":"";
-  renderRequestDashboard();
+  renderRequestDashboard({keepPage});
 }
 function requestFilters(){
   return {query:requestId("search").value,status:selectedValues("request-status"),
@@ -1988,12 +2435,14 @@ function requestFilters(){
 }
 function refreshRequestChoices(){
   const weeks=new Map();for(const row of requestState.rows){const key=row.weekKey||"__no_week__";weeks.set(key,(weeks.get(key)||0)+1)}
-  updateSelect("request-week",[...weeks.keys()],"Tất cả tuần");
+  updateSelect("request-week",[...weeks.keys()],translateLabel("Tất cả tuần"));
   for(const option of Array.from(requestId("week").options))if(option.value)
-    option.textContent=requestWeekLabel(option.value)+" · "+fmt(weeks.get(option.value))+" yêu cầu";
+    option.textContent=requestWeekLabel(option.value)+" · "+fmt(weeks.get(option.value))+translateLabel(" yêu cầu");
   refreshMultiFilter("request-week");
-  updateSelect("request-hall",requestState.rows.map(r=>r.hall),"Tất cả Hall");
-  updateSelect("request-status",requestState.rows.map(r=>r.status),"Tất cả trạng thái");
+  updateSelect("request-hall",requestState.rows.map(r=>r.hall),translateLabel("Tất cả Hall"));
+  updateSelect("request-status",requestState.rows.map(r=>r.status),translateLabel("Tất cả trạng thái"));
+  for(const option of Array.from(requestId("status").options))if(option.value)option.textContent=translateLabel(option.value);
+  refreshMultiFilter("request-status");
   refreshDashboardChoices();
 }
 function rebuildRequests(){
@@ -2006,22 +2455,24 @@ function rebuildRequests(){
     refreshRequestChoices();
     renderRequests();
     requestState.loaded=true;requestState.error="";
-    updateRequestSource(fmt(requestState.rows.length)+" yêu cầu · đã đọc Request.js");
+    requestState.sourceError=null;
+    updateRequestSource();
   }catch(err){
-    clearRequestReport("Lỗi cấu trúc: "+err.message);
+    clearRequestReport(sourceError("Lỗi cấu trúc: {}",[err]));
   }
 }
-function clearRequestReport(message){
+function clearRequestReport(error){
   requestState.data=[];requestState.rows=[];requestState.filtered=[];
   requestState.byIndex=new Map();requestState.loaded=false;
-  requestState.updated="";requestState.error=message;
-  refreshRequestChoices();renderRequests();updateRequestSource(message,true);
+  requestState.updated="";requestState.error=errorText(error,"vi");requestState.sourceError=error;
+  refreshRequestChoices();renderRequests();updateRequestSource();
 }
 async function loadRequestFile(){
   if(requestState.loading)return;
   const version=++loadVersions.request;
   requestState.loading=true;requestId("reload").disabled=true;
-  updateRequestSource("Đang tải Request.js...");
+  requestState.sourceError=null;
+  updateRequestSource();
   try{
     const result=await readScript("Request.js",SOURCE_NAMES.request);
     if(version!==loadVersions.request)return;
@@ -2030,9 +2481,9 @@ async function loadRequestFile(){
     requestState.error="";
     rebuildRequests();
   }catch(err){
-    if(version===loadVersions.request)clearRequestReport("Không tải được Request.js: "+err.message);
+    if(version===loadVersions.request)clearRequestReport(sourceError("Không tải được Request.js: {}",[err]));
   }finally{
-    requestState.loading=false;requestId("reload").disabled=false;renderRequestDashboard();
+    requestState.loading=false;requestId("reload").disabled=false;updateRequestSource();
   }
 }
 async function applyRequestUpload(file){
@@ -2046,7 +2497,7 @@ async function applyRequestUpload(file){
     requestState.updated=result.updated;
     requestState.error="";
     rebuildRequests();
-  }catch(err){if(version===loadVersions.request)clearRequestReport("File Request.js không hợp lệ: "+err.message)}
+  }catch(err){if(version===loadVersions.request)clearRequestReport(sourceError("File Request.js không hợp lệ: {}",[err]))}
 }
 function updateRequestStats(rows){
   requestId("stat-total").textContent=fmt(rows.length);
@@ -2058,9 +2509,9 @@ function updateRequestStats(rows){
 function requestRowDOM(r){
   const tr=document.createElement("tr");
   tr.tabIndex=0;tr.dataset.requestIndex=String(r.index);tr.dataset.reportRow=String(r.index);
-  tr.setAttribute("aria-label","Chi tiết yêu cầu "+r.sap+" "+r.po);
-  td(tr,r.weekLabel||"—",r.week?"request-week":"empty",
-    r.file?"File nguồn: "+r.file:"Không có File Name");
+  tr.setAttribute("aria-label",translateLabel("Chi tiết yêu cầu ")+r.sap+" "+r.po);
+  td(tr,displayRequestWeek(r),r.week?"request-week":"empty",
+    r.file?translateLabel("File nguồn: ")+r.file:translateLabel("Không có File Name"));
   td(tr,displayDate(r.date));
   td(tr,r.sap||"—","sap");
   td(tr,r.description||"—","desc",r.description);
@@ -2068,7 +2519,7 @@ function requestRowDOM(r){
   const status=td(tr,"");
   const st=document.createElement("span");
   st.className="tag "+requestStatusClass(r.status);
-  st.textContent=r.status||"—";status.appendChild(st);
+  st.textContent=translateLabel(r.status)||"—";status.appendChild(st);
   td(tr,r.po||"—",r.po?"sap":"empty");
   td(tr,displayDate(r.orderedDate));
   td(tr,fmt(r.poQty),"number");
@@ -2084,18 +2535,18 @@ function requestRowDOM(r){
   const col=td(tr,"");
   const tag=document.createElement("span");
   tag.className="request-link-tag "+r.link;
-  tag.textContent=REQUEST_LINK_LABELS[r.link]||r.link;
+  tag.textContent=translateLabel(REQUEST_LINK_LABELS[r.link]||r.link);
   col.appendChild(tag);
   return tr;
 }
 function requestVisibilityStatus(){
   const total=requestState.filtered.length,end=requestState.start+requestState.visible;
   requestId("visible").textContent=total?
-    fmt(requestState.start+1)+"–"+fmt(end)+" / "+fmt(total)+" yêu cầu":"0 yêu cầu";
+    fmt(requestState.start+1)+"–"+fmt(end)+" / "+fmt(total)+translateLabel(" yêu cầu"):translateLabel("0 yêu cầu");
   requestId("first").disabled=requestState.start===0&&requestState.visible<=requestState.size;
   requestId("last").disabled=end>=total;
   requestId("sentinel").textContent=end<total?
-    "Cuộn xuống để tải thêm các yêu cầu":"Đã đến cuối danh sách yêu cầu";
+    translateLabel("Cuộn xuống để tải thêm các yêu cầu"):translateLabel("Đã đến cuối danh sách yêu cầu");
 }
 function showRequestWindow(start,count){
   const total=requestState.filtered.length;
@@ -2110,22 +2561,22 @@ function showRequestWindow(start,count){
   requestVisibilityStatus();
 }
 function addRequestBatch(){return moveReportWindow("request",1)}
-function renderRequests(){
+function renderRequests({keepPage=false}={}){
   const filters=requestFilters();
   if(!validRange(filters.from,filters.to,id("request-filter-error"))){requestState.filtered=[]}else requestState.filtered=sortRequestRows(filterRequestRows(requestState.rows,filters),
     requestState.sort,requestState.direction);
   const rows=requestState.filtered;
   updateRequestStats(rows);
-  showRequestWindow(0,Math.min(requestState.size,rows.length));
+  showRequestWindow(keepPage?requestState.start:0,keepPage?requestState.visible:Math.min(requestState.size,rows.length));
   const count=fmt(rows.length),unassigned=rows.filter(r=>r.link==="missing").length,
     unavailable=rows.filter(r=>r.link==="unavailable").length,
     invalid=rows.filter(r=>r.link==="mismatch").length;
   requestId("result-info").textContent=count+" / "+fmt(requestState.rows.length)+
-    " yêu cầu · Nhấp đúp dòng để xem chi tiết";
-  requestId("join-note").textContent="Chưa ghi số PO: "+fmt(unassigned)+
-    " · Có PO nhưng chưa thấy trong PO.js: "+fmt(unavailable)+
-    " · Mã SAP khác PO: "+fmt(invalid)+
-    " · Không ghép tự động theo mã SAP khi thiếu số PO.";
+    translateLabel(" yêu cầu · Nhấp đúp dòng để xem chi tiết");
+  requestId("join-note").textContent=translateLabel("Chưa ghi số PO: ")+fmt(unassigned)+
+    translateLabel(" · Có PO nhưng chưa thấy trong PO.js: ")+fmt(unavailable)+
+    translateLabel(" · Mã SAP khác PO: ")+fmt(invalid)+
+    translateLabel(" · Không ghép tự động theo mã SAP khi thiếu số PO.");
   document.querySelectorAll("[data-rsort]").forEach(button=>{
     const active=button.dataset.rsort===requestState.sort;
     button.querySelector("span").textContent=active?
@@ -2136,19 +2587,19 @@ function renderRequests(){
 }
 function showRequestDetails(row){
   if(!row)return;
-  id("request-dialog-title").textContent="Yêu cầu "+row.sap+
+  id("request-dialog-title").textContent=translateLabel("Yêu cầu ")+row.sap+
     (row.po?" · PO "+row.po:"");
   const props=[
-    ["File nguồn",row.file],["Tuần",row.weekLabel||"—"],["STT trong file",row.rowNo],
-    ["Ngày yêu cầu",displayDate(row.date)],["Ngày đặt PO",displayDate(row.orderedDate)],
-    ["Mã SAP",row.sap],["Mô tả",row.description],
-    ["Số lượng yêu cầu",fmt(row.qty)+" "+row.unit],
-    ["Tồn kho khi yêu cầu",fmt(row.stock)],["Điểm đặt hàng",fmt(row.reorder)],
-    ["Lô đặt hàng",fmt(row.lot)],["Giá (EUR)",fmt(row.price)],
-    ["Giá trị (EUR)",fmt(row.amount)],["Loại đặt hàng",row.orderType],
-    ["Nhóm mua hàng",row.group],["Phụ trách / Supplier",row.supplier],
-    ["Hall",row.hall],["Trạng thái yêu cầu",row.status],["Trạng thái trong file nguồn",row.sourceStatus],["Ghi chú",row.note],
-    ["Số PO trong Request",row.po],["Kết quả đối chiếu",REQUEST_LINK_LABELS[row.link]||row.link]
+    [translateLabel("File nguồn"),row.file],[translateLabel("Tuần"),displayRequestWeek(row)],[translateLabel("STT trong file"),row.rowNo],
+    [translateLabel("Ngày yêu cầu"),displayDate(row.date)],[translateLabel("Ngày đặt PO"),displayDate(row.orderedDate)],
+    [translateLabel("Mã SAP"),row.sap],[translateLabel("Mô tả"),row.description],
+    [translateLabel("Số lượng yêu cầu"),fmt(row.qty)+" "+row.unit],
+    [translateLabel("Tồn kho khi yêu cầu"),fmt(row.stock)],[translateLabel("Điểm đặt hàng"),fmt(row.reorder)],
+    [translateLabel("Lô đặt hàng"),fmt(row.lot)],[translateLabel("Giá (EUR)"),fmt(row.price)],
+    [translateLabel("Giá trị (EUR)"),fmt(row.amount)],[translateLabel("Loại đặt hàng"),row.orderType],
+    [translateLabel("Nhóm mua hàng"),row.group],[translateLabel("Phụ trách / Supplier"),row.supplier],
+    ["Hall",row.hall],[translateLabel("Trạng thái yêu cầu"),translateLabel(row.status)],[translateLabel("Trạng thái trong file nguồn"),row.sourceStatus],[translateLabel("Ghi chú"),row.note],
+    [translateLabel("Số PO trong Request"),row.po],[translateLabel("Kết quả đối chiếu"),translateLabel(REQUEST_LINK_LABELS[row.link]||row.link)]
   ];
   const fields=requestId("detail-fields");fields.replaceChildren();
   for(const [key,value] of props){
@@ -2167,31 +2618,31 @@ function showRequestDetails(row){
     body.appendChild(tr);
   }
   if(!row.matches.length){const tr=document.createElement("tr");
-    const cell=td(tr,"Không có PO + mã SAP khớp trong nguồn đang tải");
+    const cell=td(tr,translateLabel("Không có PO + mã SAP khớp trong nguồn đang tải"));
     cell.colSpan=6;body.appendChild(tr);
   }
-  requestId("detail-note").textContent=REQUEST_LINK_LABELS[row.link]||row.link;
+  requestId("detail-note").textContent=translateLabel(REQUEST_LINK_LABELS[row.link]||row.link);
   requestId("jump-po").hidden=!row.po.startsWith("48")||!row.matches.length;
   requestId("jump-po").dataset.po=row.po;
   id("request-dialog").showModal();
 }
 function requestXlsx(rows,{deriveValues=false}={}){
-  const cols=["Tuần","Ngày yêu cầu","Mã SAP","Mô tả","SL yêu cầu","Đơn vị",
-    "Hall","Trạng thái Request","Số PO","Ngày đặt PO","SL PO","SL GR",
-    "% nhập/PO","Kết quả đối chiếu","Phụ trách","Đơn giá EUR","Giá trị EUR",
-    "Tồn tại lúc yêu cầu","Điểm đặt hàng","Lô đặt hàng","Loại đặt",
-    "Ghi chú","File nguồn","STT dòng","Nhóm mua hàng","Trạng thái gốc trong nguồn"];
-  if(deriveValues)cols.push("Cách tính giá trị EUR");
-  const grid=[cols,...rows.map(r=>[r.weekLabel||"—",xlsxDate(r.date),r.sap,r.description,r.qty,r.unit,
-    r.hall,r.status,r.po,xlsxDate(r.orderedDate),
+  const cols=[translateLabel("Tuần"),translateLabel("Ngày yêu cầu"),translateLabel("Mã SAP"),translateLabel("Mô tả"),translateLabel("SL yêu cầu"),translateLabel("Đơn vị"),
+    "Hall",translateLabel("Trạng thái Request"),translateLabel("Số PO"),translateLabel("Ngày đặt PO"),translateLabel("SL PO"),translateLabel("SL GR"),
+    translateLabel("% nhập/PO"),translateLabel("Kết quả đối chiếu"),translateLabel("Phụ trách"),translateLabel("Đơn giá EUR"),translateLabel("Giá trị EUR"),
+    translateLabel("Tồn tại lúc yêu cầu"),translateLabel("Điểm đặt hàng"),translateLabel("Lô đặt hàng"),translateLabel("Loại đặt"),
+    translateLabel("Ghi chú"),translateLabel("File nguồn"),translateLabel("STT dòng"),translateLabel("Nhóm mua hàng"),translateLabel("Trạng thái gốc trong nguồn")];
+  if(deriveValues)cols.push(translateLabel("Cách tính giá trị EUR"));
+  const grid=[cols,...rows.map(r=>[displayRequestWeek(r),xlsxDate(r.date),r.sap,r.description,r.qty,r.unit,
+    r.hall,translateLabel(r.status),r.po,xlsxDate(r.orderedDate),
     Number.isFinite(r.poQty)?r.poQty:null,
     Number.isFinite(r.grQty)?r.grQty:null,
     Number.isFinite(r.percent)?r.percent/100:null,
-    REQUEST_LINK_LABELS[r.link]||r.link,r.supplier,
+    translateLabel(REQUEST_LINK_LABELS[r.link]||r.link),r.supplier,
     Number.isFinite(r.price)?r.price:null,deriveValues?requestValue(r).value:Number.isFinite(r.amount)?r.amount:null,
     Number.isFinite(r.stock)?r.stock:null,Number.isFinite(r.reorder)?r.reorder:null,
     Number.isFinite(r.lot)?r.lot:null,r.orderType,r.note,r.file,r.rowNo,r.group,r.sourceStatus,
-    ...(deriveValues?[requestValue(r).value===null?"Chưa xác định":requestValue(r).derived?"Đơn giá × SL yêu cầu":"Request.js / Amount(EUR)"]:[])])];
+    ...(deriveValues?[requestValue(r).value===null?translateLabel("Chưa xác định"):requestValue(r).derived?translateLabel("Đơn giá × SL yêu cầu"):"Request.js / Amount(EUR)"]:[])])];
   const last=colName(cols.length-1);
   const sheet='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
     '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+
@@ -2210,7 +2661,7 @@ function requestXlsx(rows,{deriveValues=false}={}){
 }
 function exportRequests(){
   if(!requestState.filtered.length){
-    updateRequestSource("Không có yêu cầu phù hợp để xuất.",true);return;
+    updateRequestSource(translateLabel("Không có yêu cầu phù hợp để xuất."),true);return;
   }
   const blob=requestXlsx(requestState.filtered),url=URL.createObjectURL(blob);
   const a=document.createElement("a");a.href=url;
@@ -2222,7 +2673,6 @@ function exportRequests(){
 
 const dashboardState={rows:[],page:0,size:50,summary:null};
 const dashId=name=>id("dash-"+name);
-const euro=new Intl.NumberFormat("vi-VN",{style:"currency",currency:"EUR",maximumFractionDigits:2});
 const moneyText=value=>Number.isFinite(value)?euro.format(value):"—";
 const groupMoney=group=>group.count===group.missing?"—":moneyText(group.value);
 function dashNode(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
@@ -2231,19 +2681,20 @@ function dashboardFilters(){return {query:dashId("search").value,year:selectedVa
   orderType:selectedValues("dash-order-type"),link:selectedValues("dash-link"),from:dashId("from").value,to:dashId("to").value}}
 function refreshDashboardWeeks(){
   const years=selectedValues("dash-year"),rows=requestState.rows.filter(r=>matchesFilter(years,requestYear(r)));
-  updateSelect("dash-week",rows.map(r=>r.weekKey||"__no_week__"),"Tất cả tuần");
+  updateSelect("dash-week",rows.map(r=>r.weekKey||"__no_week__"),translateLabel("Tất cả tuần"));
   for(const option of Array.from(dashId("week").options))if(option.value)option.textContent=requestWeekLabel(option.value);
   refreshMultiFilter("dash-week");
 }
 function refreshDashboardChoices(){
-  updateSelect("dash-year",requestState.rows.map(requestYear),"Tất cả năm");
-  for(const option of Array.from(dashId("year").options))if(option.value==="__unknown__")option.textContent="Chưa rõ năm";
+  updateSelect("dash-year",requestState.rows.map(requestYear),translateLabel("Tất cả năm"));
+  for(const option of Array.from(dashId("year").options))if(option.value==="__unknown__")option.textContent=translateLabel("Chưa rõ năm");
   refreshMultiFilter("dash-year");refreshDashboardWeeks();
   for(const [name,key] of [["status","status"],["supplier","supplier"],["hall","hall"],["order-type","orderType"],["link","link"]]){
-    updateSelect("dash-"+name,requestState.rows.map(r=>r[key]||"__unknown__"),"Tất cả");
+    updateSelect("dash-"+name,requestState.rows.map(r=>r[key]||"__unknown__"),translateLabel("Tất cả"));
     for(const option of Array.from(dashId(name).options))if(option.value){
-      if(name==="link")option.textContent=REQUEST_LINK_LABELS[option.value]||option.value;
-      else if(option.value==="__unknown__")option.textContent="Chưa có thông tin";
+      if(name==="link")option.textContent=translateLabel(REQUEST_LINK_LABELS[option.value]||option.value);
+      else if(name==="status"&&option.value!=="__unknown__")option.textContent=translateLabel(option.value);
+      else if(option.value==="__unknown__")option.textContent=translateLabel("Chưa có thông tin");
     }
     refreshMultiFilter("dash-"+name);
   }
@@ -2252,7 +2703,7 @@ function chooseDashboardFilter(name,value){
   const select=dashId(name);for(const option of Array.from(select.options))option.selected=option.value===value;
   refreshMultiFilter("dash-"+name);renderRequestDashboard();
 }
-function dashboardEmpty(target,message="Không có dữ liệu theo bộ lọc."){target.replaceChildren(dashNode("div","dash-empty",message))}
+function dashboardEmpty(target,message=translateLabel("Không có dữ liệu theo bộ lọc.")){target.replaceChildren(dashNode("div","dash-empty",message))}
 function dashboardBars(name,groups,measure="value",limit=10,onSelect=null){
   const target=dashId(name);if(!groups.length){dashboardEmpty(target);return}
   const wrap=dashNode("div","dash-bars"),max=Math.max(...groups.map(g=>g[measure]),0);
@@ -2260,10 +2711,10 @@ function dashboardBars(name,groups,measure="value",limit=10,onSelect=null){
     const item=dashNode("div"),label=dashNode(onSelect?"button":"div","dash-bar-label");
     if(onSelect){label.type="button";label.style.cssText="width:100%;border:0;background:none;padding:0;text-align:left";label.addEventListener("click",()=>onSelect(group.key))}
     const labelText=dashNode("span","",group.label);labelText.title=group.label;
-    label.append(labelText,dashNode("strong","",measure==="value"?groupMoney(group):fmt(group.count)+" dòng"));
+    label.append(labelText,dashNode("strong","",measure==="value"?groupMoney(group):fmt(group.count)+translateLabel(" dòng")));
     const track=dashNode("div","dash-bar-track"),bar=dashNode("div","dash-bar-fill");
     bar.style.width=(max?Math.max(0,group[measure])/max*100:0)+"%";track.appendChild(bar);
-    item.append(label,track);item.title=group.label+" · "+fmt(group.count)+" yêu cầu · "+groupMoney(group)+(group.missing?" · "+group.missing+" dòng thiếu giá trị":"");wrap.appendChild(item);
+    item.append(label,track);item.title=group.label+" · "+fmt(group.count)+translateLabel(" yêu cầu · ")+groupMoney(group)+(group.missing?" · "+group.missing+translateLabel(" dòng thiếu giá trị"):"");wrap.appendChild(item);
   }
   target.replaceChildren(wrap);
 }
@@ -2272,25 +2723,25 @@ function dashboardTrend(groups){
   const measure=dashId("measure").value||"value",isMoney=measure==="value";
   const width=Math.max(target.clientWidth||760,760,groups.length*76+90),height=250,left=66,bottom=202,plotHeight=150,barWidth=Math.min(44,(width-left-15)/groups.length*.6),gap=(width-left-15)/groups.length;
   const max=Math.max(...groups.map(g=>g[measure]),1),ns="http://www.w3.org/2000/svg";
-  const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 "+width+" "+height);svg.style.width=width+"px";svg.setAttribute("role","img");svg.setAttribute("aria-label",isMoney?"Giá trị yêu cầu EUR theo kỳ":"Số dòng yêu cầu theo kỳ");
+  const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 "+width+" "+height);svg.style.width=width+"px";svg.setAttribute("role","img");svg.setAttribute("aria-label",isMoney?translateLabel("Giá trị yêu cầu EUR theo kỳ"):translateLabel("Số dòng yêu cầu theo kỳ"));
   const draw=(tag,attrs,text,parent=svg)=>{const n=document.createElementNS(ns,tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;parent.appendChild(n);return n};
   for(let i=0;i<=4;i++){
     const y=bottom-i/4*plotHeight,value=max*i/4;
     draw("line",{x1:left,y1:y,x2:width-8,y2:y,stroke:"#e7eef7"});
-    draw("text",{x:left-8,y:y+3,"text-anchor":"end",fill:"#8b9db1","font-size":10},new Intl.NumberFormat("vi-VN",{notation:"compact",maximumFractionDigits:1}).format(value));
+    draw("text",{x:left-8,y:y+3,"text-anchor":"end",fill:"#8b9db1","font-size":10},compact.format(value));
   }
   groups.forEach((group,i)=>{
     const h=group[measure]/max*plotHeight,x=left+i*gap+(gap-barWidth)/2;
     const rect=draw("rect",{x,y:bottom-h,width:barWidth,height:h,rx:4,fill:"#3c82e5"});
-    draw("title",{},group.label+": "+groupMoney(group)+" · "+fmt(group.count)+" yêu cầu"+(group.missing?" · "+group.missing+" thiếu giá trị":""),rect);
+    draw("title",{},group.label+": "+groupMoney(group)+" · "+fmt(group.count)+translateLabel(" yêu cầu")+(group.missing?" · "+group.missing+translateLabel(" thiếu giá trị"):""),rect);
     draw("text",{x:x+barWidth/2,y:bottom+20,"text-anchor":"middle",fill:"#647e9d","font-size":9},group.label);
-    draw("text",{x:x+barWidth/2,y:Math.max(16,bottom-h-7),"text-anchor":"middle",fill:"#325d92","font-size":9},new Intl.NumberFormat("vi-VN",{notation:"compact",maximumFractionDigits:1}).format(group[measure]));
+    draw("text",{x:x+barWidth/2,y:Math.max(16,bottom-h-7),"text-anchor":"middle",fill:"#325d92","font-size":9},compact.format(group[measure]));
   });
   const details=dashNode("details","dash-chart-data"),table=dashNode("table"),head=dashNode("tr"),tbody=dashNode("tbody");
-  for(const t of ["Kỳ","Số yêu cầu","Giá trị EUR","Thiếu giá trị"])head.appendChild(dashNode("th","",t));
+  for(const t of [translateLabel("Kỳ"),translateLabel("Số yêu cầu"),translateLabel("Giá trị EUR"),translateLabel("Thiếu giá trị")])head.appendChild(dashNode("th","",t));
   const thead=dashNode("thead");thead.appendChild(head);table.append(thead,tbody);
   for(const g of groups){const tr=dashNode("tr");for(const value of [g.label,fmt(g.count),groupMoney(g),fmt(g.missing)])tr.appendChild(dashNode("td","",value));tbody.appendChild(tr)}
-  details.append(dashNode("summary","","Xem dữ liệu biểu đồ"),table);target.replaceChildren(svg,details);
+  details.append(dashNode("summary","",translateLabel("Xem dữ liệu biểu đồ")),table);target.replaceChildren(svg,details);
 }
 function dashboardStatuses(groups,total){
   const target=dashId("status-chart");if(!total){dashboardEmpty(target);return}
@@ -2302,8 +2753,8 @@ function dashboardStatuses(groups,total){
     dot.style.background=color;label.append(dot,document.createTextNode(group.label));values.append(dashNode("strong","",fmt(group.count)+" · "+pct(group.count/total*100)),dashNode("small","",groupMoney(group)));
     button.type="button";button.append(label,values);button.addEventListener("click",()=>chooseDashboardFilter("status",group.key));legend.appendChild(button);
   }
-  donut.style.background="conic-gradient("+stops.join(",")+")";donut.setAttribute("role","img");donut.setAttribute("aria-label","Phân bổ "+total+" yêu cầu theo trạng thái");
-  const center=dashNode("div","dash-donut-center");center.append(dashNode("strong","",fmt(total)),dashNode("small","","yêu cầu"));donut.appendChild(center);layout.append(donut,legend);target.replaceChildren(layout);
+  donut.style.background="conic-gradient("+stops.join(",")+")";donut.setAttribute("role","img");donut.setAttribute("aria-label",translateLabel("Phân bổ ")+total+translateLabel(" yêu cầu theo trạng thái"));
+  const center=dashNode("div","dash-donut-center");center.append(dashNode("strong","",fmt(total)),dashNode("small","",translateLabel("yêu cầu")));donut.appendChild(center);layout.append(donut,legend);target.replaceChildren(layout);
 }
 function dashboardSortedRows(){
   const rows=dashboardState.rows,key=dashId("sort").value||"amount";
@@ -2314,34 +2765,34 @@ function dashboardDetails(){
   dashboardState.page=Math.max(0,Math.min(dashboardState.page,Math.max(0,Math.ceil(rows.length/dashboardState.size)-1)));
   const start=dashboardState.page*dashboardState.size,body=dashId("detail-body"),fragment=document.createDocumentFragment();
   for(const row of sorted.slice(start,start+dashboardState.size)){
-    const tr=dashNode("tr");tr.tabIndex=0;tr.dataset.requestIndex=String(row.index);tr.setAttribute("aria-label","Chi tiết yêu cầu "+row.sap);
-    td(tr,row.weekLabel||"—");td(tr,row.sap||"—","sap");td(tr,row.description||"—","desc",row.description);
-    const cell=td(tr,"");cell.appendChild(dashNode("span","tag "+requestStatusClass(row.status),row.status||"—"));
-    td(tr,moneyText(requestValue(row).value),"number");td(tr,row.po||"—");td(tr,REQUEST_LINK_LABELS[row.link]||row.link);fragment.appendChild(tr);
+    const tr=dashNode("tr");tr.tabIndex=0;tr.dataset.requestIndex=String(row.index);tr.setAttribute("aria-label",translateLabel("Chi tiết yêu cầu ")+row.sap);
+    td(tr,displayRequestWeek(row));td(tr,row.sap||"—","sap");td(tr,row.description||"—","desc",row.description);
+    const cell=td(tr,"");cell.appendChild(dashNode("span","tag "+requestStatusClass(row.status),translateLabel(row.status)||"—"));
+    td(tr,moneyText(requestValue(row).value),"number");td(tr,row.po||"—");td(tr,translateLabel(REQUEST_LINK_LABELS[row.link]||row.link));fragment.appendChild(tr);
   }
-  if(!rows.length){const tr=dashNode("tr"),cell=td(tr,"Không có yêu cầu phù hợp.");cell.colSpan=7;fragment.appendChild(tr)}
-  body.replaceChildren(fragment);dashId("page-info").textContent=rows.length?fmt(start+1)+"–"+fmt(Math.min(start+dashboardState.size,rows.length))+" / "+fmt(rows.length)+" yêu cầu":"0 yêu cầu";
+  if(!rows.length){const tr=dashNode("tr"),cell=td(tr,translateLabel("Không có yêu cầu phù hợp."));cell.colSpan=7;fragment.appendChild(tr)}
+  body.replaceChildren(fragment);dashId("page-info").textContent=rows.length?fmt(start+1)+"–"+fmt(Math.min(start+dashboardState.size,rows.length))+" / "+fmt(rows.length)+translateLabel(" yêu cầu"):translateLabel("0 yêu cầu");
   dashId("prev").disabled=dashboardState.page===0;dashId("next").disabled=start+dashboardState.size>=rows.length;
 }
-function renderRequestDashboard(){
+function renderRequestDashboard({keepPage=false}={}){
   if(activeReportTab!=="dashboard")return;
   const filters=dashboardFilters(),valid=validRange(filters.from,filters.to,dashId("filter-error"));
   const rows=valid?filterDashboardRows(requestState.rows,filters):[],summary=buildRequestDashboard(rows,{period:dashId("period").value||"week"});
-  dashboardState.rows=rows;dashboardState.summary=summary;dashboardState.page=0;
+  dashboardState.rows=rows;dashboardState.summary=summary;if(!keepPage)dashboardState.page=0;
   const m=summary.metrics;
-  dashId("source").textContent=requestState.loading?"Đang tải Request.js…":requestState.error||"Request.js: "+(requestState.updated||"chưa rõ ngày cập nhật")+" · PO/GR: "+(state.loaded?"đã kết nối":"cần kiểm tra nguồn");
-  dashId("filter-summary").textContent=fmt(m.count)+" / "+fmt(requestState.rows.length)+" yêu cầu · "+fmt(m.materials)+" mã SAP · "+fmt(m.pos)+" số PO";
-  dashId("quality").textContent="Giá trị yêu cầu EUR: "+fmt(m.valued)+"/"+fmt(m.count)+" dòng có giá trị hợp lệ · "+fmt(m.derived)+" dòng tính từ đơn giá × số lượng · "+fmt(m.missingValue)+" dòng chưa có giá trị, không cộng vào tổng. "+(m.undated||m.future?"Thời gian chờ loại "+fmt(m.undated)+" dòng thiếu ngày và "+fmt(m.future)+" dòng có ngày tương lai. ":"")+"Done bao gồm nhập thiếu; tiến độ đã nhận đủ được thống kê riêng.";
+  dashId("source").textContent=requestState.loading?translateLabel("Đang tải Request.js…"):errorText(requestState.sourceError)||"Request.js: "+(requestState.updated||translateLabel("chưa rõ ngày cập nhật"))+" · PO/GR: "+(state.loaded?translateLabel("đã kết nối"):translateLabel("cần kiểm tra nguồn"));
+  dashId("filter-summary").textContent=fmt(m.count)+" / "+fmt(requestState.rows.length)+translateLabel(" yêu cầu · ")+fmt(m.materials)+translateLabel(" mã SAP · ")+fmt(m.pos)+translateLabel(" số PO");
+  dashId("quality").textContent=translateLabel("Giá trị yêu cầu EUR: ")+fmt(m.valued)+"/"+fmt(m.count)+translateLabel(" dòng có giá trị hợp lệ · ")+fmt(m.derived)+translateLabel(" dòng tính từ đơn giá × số lượng · ")+fmt(m.missingValue)+translateLabel(" dòng chưa có giá trị, không cộng vào tổng. ")+(m.undated||m.future?translateLabel("Thời gian chờ loại ")+fmt(m.undated)+translateLabel(" dòng thiếu ngày và ")+fmt(m.future)+translateLabel(" dòng có ngày tương lai. "):"")+translateLabel("Done bao gồm nhập thiếu; tiến độ đã nhận đủ được thống kê riêng.");
   const subsetValue=test=>{const subset=rows.filter(test),values=subset.map(requestValue).filter(v=>v.value!==null);return subset.length&&!values.length?"—":moneyText(values.reduce((n,v)=>n+v.value,0))};
   const cards=[
-    ["Tổng yêu cầu",fmt(m.count),fmt(m.materials)+" mã SAP trong kỳ","#347de3","total"],
-    ["Giá trị yêu cầu EUR",m.valued?moneyText(m.value):"—",fmt(m.valued)+" dòng có giá trị hợp lệ","#347de3","value"],
-    ["Waiting for IR",fmt(m.waitingIR),"Theo trạng thái yêu cầu hiện tại","#e7ae3d","waiting-ir"],
-    ["Waiting for GR",fmt(m.waitingGR),subsetValue(r=>r.status==="Waiting for GR")+" giá trị yêu cầu","#8c64dc","waiting-gr"],
-    ["Đã nhập một phần",fmt(m.partial),subsetValue(r=>r.link==="partial")+" giá trị yêu cầu","#ed9a43","partial"],
-    ["Đã nhận đủ / vượt",fmt(m.complete),subsetValue(r=>r.link==="complete")+" giá trị yêu cầu","#20a78b","complete"],
-    ["Yêu cầu khớp PO + SAP",pct(m.coverage),fmt(m.matched)+" / "+fmt(m.count)+" dòng · "+fmt(m.pos)+" số PO đã ghi","#4b80b8","coverage"],
-    ["Cần kiểm tra đối chiếu",fmt(m.checks),fmt(m.missingPO)+" yêu cầu chưa ghi số PO","#e16a85","checks"]];
+    [translateLabel("Tổng yêu cầu"),fmt(m.count),fmt(m.materials)+translateLabel(" mã SAP trong kỳ"),"#347de3","total"],
+    [translateLabel("Giá trị yêu cầu EUR"),m.valued?moneyText(m.value):"—",fmt(m.valued)+translateLabel(" dòng có giá trị hợp lệ"),"#347de3","value"],
+    ["Waiting for IR",fmt(m.waitingIR),translateLabel("Theo trạng thái yêu cầu hiện tại"),"#e7ae3d","waiting-ir"],
+    ["Waiting for GR",fmt(m.waitingGR),subsetValue(r=>r.status==="Waiting for GR")+translateLabel(" giá trị yêu cầu"),"#8c64dc","waiting-gr"],
+    [translateLabel("Đã nhập một phần"),fmt(m.partial),subsetValue(r=>r.link==="partial")+translateLabel(" giá trị yêu cầu"),"#ed9a43","partial"],
+    [translateLabel("Đã nhận đủ / vượt"),fmt(m.complete),subsetValue(r=>r.link==="complete")+translateLabel(" giá trị yêu cầu"),"#20a78b","complete"],
+    [translateLabel("Yêu cầu khớp PO + SAP"),pct(m.coverage),fmt(m.matched)+" / "+fmt(m.count)+translateLabel(" dòng · ")+fmt(m.pos)+translateLabel(" số PO đã ghi"),"#4b80b8","coverage"],
+    [translateLabel("Cần kiểm tra đối chiếu"),fmt(m.checks),fmt(m.missingPO)+translateLabel(" yêu cầu chưa ghi số PO"),"#e16a85","checks"]];
   const fragment=document.createDocumentFragment();
   for(const [label,value,note,color,key]of cards){const card=dashNode("article","dash-metric");card.style.setProperty("--metric-color",color);card.dataset.metric=key;card.append(dashNode("span","",label),dashNode("strong","",value),dashNode("small","",note));fragment.appendChild(card)}
   dashId("kpis").replaceChildren(fragment);dashboardTrend(summary.trend);dashboardStatuses(summary.status,m.count);
@@ -2369,7 +2820,7 @@ dashId("detail-body").addEventListener("dblclick",requestRowAction);dashId("deta
 dashId("reload").addEventListener("click",async()=>{dashId("reload").disabled=true;try{await loadAll();if(!requestState.loaded&&!requestState.loading)await loadRequestFile()}finally{dashId("reload").disabled=false;renderRequestDashboard()}});
 dashId("export").addEventListener("click",()=>{
   if(!dashboardState.rows.length)return;
-  const url=URL.createObjectURL(requestXlsx(dashboardSortedRows(),{deriveValues:true})),a=document.createElement("a");a.href=url;a.download="Dashboard_Yeu_cau_"+todayISO()+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  const url=URL.createObjectURL(requestXlsx(dashboardSortedRows(),{deriveValues:true})),a=document.createElement("a");a.href=url;a.download=(language==="en"?"Request_Dashboard_":"Dashboard_Yeu_cau_")+todayISO()+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
 });
 
 for(const [name,selector] of [["po","tab-po-gr"],["request","tab-request"],["dashboard","tab-request-dashboard"]]){
@@ -2607,6 +3058,29 @@ function installReportScrolling(){
   window.addEventListener("scroll",()=>{if(window.scrollY!==previousY){previousY=window.scrollY;check()}},{passive:true});
 }
 
+function setLanguage(next){
+  if(next===language)return;
+  language=next;
+  try{window.localStorage?.setItem(LANG_KEY,language)}catch{}
+  formatters();
+  renderStaticLabels();
+  updateSelect("supplier-filter",state.rows.map(row=>row.supplier),translateLabel("Tất cả nhà cung cấp"));
+  updateSelect("po-week",state.rows.map(row=>row.week),translateLabel("Tất cả tuần"));
+  if(requestState.loaded)refreshRequestChoices();
+  refreshAllMultiFilters();
+  render({keepPage:true});
+  if(requestState.loaded||requestState.sourceError)renderRequests({keepPage:true});
+  if(state.lastChecked||state.reportInfo)renderPODataStatus();
+  if(state.lastChecked||state.loading)updateSourceStatus();
+  updateRequestSource({keepPage:true});
+  scheduleFixedHeaders();
+}
+
+if(typeof document.createTreeWalker==="function"){
+  collectStaticLabels();
+  renderStaticLabels();
+  for(const lang of ["vi","en"])id("lang-"+lang).addEventListener("click",()=>setLanguage(lang));
+}
 setupMultiFilters();
 if(typeof window.scrollBy==="function")installReportScrolling();
 

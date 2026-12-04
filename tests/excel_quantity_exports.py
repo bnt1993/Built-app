@@ -93,7 +93,7 @@ def inventory(page):
     quantity(master["H2"], 2)
 
 
-def request_summary(page):
+def request_summary(page, extra_requests=0):
     orders = [["Pur. Doc.", "Item", "Material", "PO Quantity", "OUn", "Doc. Date"],
               [PO, "10", SAP, "1,", "PC", "2026-11-16"]]
     receipts = [["Purchase order", "Item", "Material", "Movement Type", "Qty in unit of entry",
@@ -102,6 +102,7 @@ def request_summary(page):
     requests = [["File Name", "SAP No", "Requested date", "Qty need to order", "Status", "PO No.",
                  "Stock", "Reorder Point", "Lot size of reorder", "Unit"],
                 ["List_2026_WK47.xlsx", SAP, "2026-11-16", "2,125", "Done", PO, "0,", "3,", "1,25", "PC"]]
+    requests.extend(requests[1][:] for _ in range(extra_requests))
     open_app(page, "Request.html", {"PO.js": script("duLieuPO", orders), "GR.js": script("duLieuGR", receipts),
                                     "Request.js": script("duLieuRequest", requests)})
     expect(page.locator("#report-body")).to_contain_text(PO)
@@ -130,12 +131,83 @@ def request_summary(page):
             quantity(sheet[ref], value)
 
 
+def request_languages(page):
+    request_summary(page, extra_requests=53)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    html = page.locator("html")
+    english = page.locator("#lang-en")
+    vietnamese = page.locator("#lang-vi")
+    page.locator("#dash-year").select_option(["2026"], force=True)
+    page.locator("#dash-search").fill(SAP)
+    expect(page.locator("#dash-filter-summary")).to_contain_text("54 / 54")
+    page.locator("#dash-next").click()
+    expect(page.locator("#dash-page-info")).to_have_text("51–54 / 54 yêu cầu")
+    english.click()
+    expect(html).to_have_attribute("lang", "en")
+    expect(english).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#tab-request-dashboard")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#dash-page-info")).to_have_text("51–54 / 54 requests")
+    expect(page.locator("#dash-search")).to_have_value(SAP)
+    assert page.locator("#dash-year").evaluate("(el) => el.value") == "2026"
+    expect(page.locator("#dash-trend-chart svg")).to_have_attribute("aria-label", "Request value in EUR by period")
+    expect(page.locator('#dash-kpis [data-metric="total"]')).to_contain_text("Total requests")
+
+    dashboard = download(page, "#dash-export").active
+    assert dashboard["AA1"].value == "EUR valuation method"
+    expect(page.locator("#dash-detail-body tr").first).to_contain_text("Fully received")
+    page.locator("#dash-detail-body tr").first.dblclick()
+    expect(page.locator("#request-dialog-title")).to_contain_text(f"Request {SAP}")
+    expect(page.locator("#request-detail-fields")).to_contain_text("Stock at request time")
+    expect(page.locator("#request-dialog-close")).to_have_text("Close ×")
+    page.locator("#request-dialog-close").click()
+
+    page.locator("#tab-request").click()
+    material = download(page, "#request-export").active
+    assert (material["E1"].value, material["K1"].value, material["N1"].value) == (
+        "Requested quantity", "PO quantity", "Match result")
+    assert material["N2"].value == "Fully received" and material["C2"].value == SAP
+    quantity(material["E2"], 2.125)
+    expect(page.locator("#request-body tr").first).to_contain_text("2.13")
+
+    page.locator("#tab-po-gr").click()
+    po = download(page, "#export-btn").active
+    assert (po["A1"].value, po["G1"].value, po["M1"].value) == (
+        "PO week", "Ordered quantity", "Outstanding quantity")
+    assert po["F2"].number_format == "dd/mm/yyyy"
+    quantity(po["H2"], 1)
+    expect(page.locator("#report-body tr").first).to_contain_text("16/11/2026")
+    page.locator("#report-body tr").first.dblclick()
+    expect(page.locator("#details-dialog")).to_contain_text("Receipt percentage")
+    page.keyboard.press("Escape")
+    assert not any(".js?" in url for url in requests), requests
+
+    page.reload()
+    expect(html).to_have_attribute("lang", "en")
+    expect(page.locator("#report-body")).to_contain_text(PO)
+    vietnamese.click()
+    expect(page.locator("#tab-po-gr")).to_have_text("▦ Theo dõi PO / GR")
+    assert download(page, "#export-btn").active["G1"].value == "SL đặt"
+
+    page.locator("#tab-request").click()
+    page.locator("#request-file").set_input_files({
+        "name": "Request.js",
+        "mimeType": "text/javascript",
+        "buffer": b"window.duLieuRequest = [",
+    })
+    expect(page.locator("#request-source-status")).to_contain_text("thiếu dấu đóng mảng")
+    english.click()
+    expect(page.locator("#request-source-status")).to_contain_text("has an unclosed array")
+    vietnamese.click()
+    expect(page.locator("#request-source-status")).to_contain_text("thiếu dấu đóng mảng")
+
+
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        for check in (inventory, request_summary):
+        for check in (inventory, request_languages):
             page = browser.new_page(locale="vi-VN", accept_downloads=True)
             check(page)
             page.close()
         browser.close()
-    print("PASS: quantity values, cell types and number formats across seven Excel downloads.")
+    print("PASS: Excel quantities, VI/EN headings, report state, persistence and source errors.")
