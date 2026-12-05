@@ -1,9 +1,9 @@
 import os, sys, json, hashlib, tempfile, threading, subprocess, math, time
 from pathlib import Path
 from datetime import datetime, timezone
-from flask import Flask, request, jsonify, Response, send_file, abort
+import traceback
+from flask import Flask, request, jsonify, Response, send_file, abort, redirect, url_for
 from werkzeug.serving import make_server
-import webview
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 HOME = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "CheckingPro"
@@ -28,7 +28,13 @@ def write(path, data):
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
 def config():
-    return read(read(BOOT)["config"])
+    return connection_config(read(BOOT)["config"])
+
+def connection_config(path):
+    settings = read(path)
+    if not isinstance(settings, dict) or not isinstance(settings.get("requests_dir"), str) or not settings["requests_dir"].strip():
+        raise ValueError("File cấu hình kho cần có đường dẫn requests_dir.")
+    return settings
 def admin(c):
     return USER in [x.lower() for x in c.get("admins",[])]
 def priced(c):
@@ -48,7 +54,10 @@ def error(e):
     return jsonify(error=str(e)), e.code if isinstance(e,HTTPException) else 503
 @app.get("/")
 def index():
-    c=config()
+    try:
+        c = config()
+    except (OSError, TypeError, ValueError, KeyError):
+        return redirect(url_for("admin_page"))
     if admin(c):
         try:
             refresh_total(c)
@@ -165,7 +174,10 @@ def admin_page():
 def connect():
     p=Path(request.get_json()["path"])
     if not p.is_absolute(): abort(400)
-    read(p)
+    try:
+        connection_config(p)
+    except (OSError, ValueError) as exc:
+        abort(400, f"Không đọc được cấu hình kho: {exc}")
     write(BOOT,{"config":str(p)})
     return jsonify(ok=True)
 @app.get("/api/status")
@@ -301,10 +313,21 @@ def watch_requests():
         time.sleep(5)
 
 if __name__=="__main__":
-    server=make_server("127.0.0.1",0,app,threaded=True)
-    PORT=server.server_port
-    threading.Thread(target=server.serve_forever,daemon=True).start()
-    webview.create_window("Checking Pro",f"http://127.0.0.1:{PORT}/"+("" if BOOT.exists() else "admin"),width=1400,height=900)
-    threading.Thread(target=watch_requests,daemon=True).start()
-    webview.start()
-    server.shutdown()
+    try:
+        import webview
+
+        with make_server("127.0.0.1", 0, app, threaded=True) as server:
+            PORT = server.server_port
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                webview.create_window("Checking Pro", f"http://127.0.0.1:{PORT}/", width=1400, height=900)
+                threading.Thread(target=watch_requests, daemon=True).start()
+                webview.start()
+            finally:
+                server.shutdown()
+    except Exception:
+        try:
+            (HOME / "startup-error.log").write_text(traceback.format_exc(), encoding="utf-8")
+        except OSError:
+            pass
+        raise

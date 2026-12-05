@@ -23,6 +23,37 @@ jobs:
       - run: pip install -r Checking-Pro/requirements.txt
       - run: python -m py_compile Checking-Pro/main.py
       - run: pyinstaller --noconfirm --onefile --windowed --name WarehouseManagement --hidden-import winsound --add-data "Checking.html;." --add-data "HistoryWorker.js;." --add-data "Checking-Pro/admin.html;Checking-Pro" --add-data "Checking-Pro/reports.html;Checking-Pro" Checking-Pro/main.py
+      - name: Open the packaged application
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP warehouse-startup
+          $appData = New-Item -ItemType Directory -Path (Join-Path $env:LOCALAPPDATA CheckingPro) -Force
+          @{ config = (Join-Path $appData.FullName missing-config.json) } |
+            ConvertTo-Json | Set-Content (Join-Path $appData.FullName connection.json)
+          $process = Start-Process (Resolve-Path dist/WarehouseManagement.exe) -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(40)
+            while ((Get-Date) -lt $deadline -and -not $process.HasExited) {
+              $appProcesses = @(Get-Process -Name WarehouseManagement -ErrorAction SilentlyContinue)
+              if ($appProcesses | Where-Object MainWindowTitle -eq 'Checking Pro') {
+                $listeners = Get-NetTCPConnection -LocalAddress 127.0.0.1 -State Listen -ErrorAction SilentlyContinue |
+                  Where-Object { $_.OwningProcess -in $appProcesses.Id }
+                foreach ($listener in $listeners) {
+                  $page = Invoke-WebRequest -Uri "http://127.0.0.1:$($listener.LocalPort)/" -TimeoutSec 3
+                  if ($page.BaseResponse.RequestMessage.RequestUri.AbsolutePath -eq '/admin' -and $page.Content.Contains('id="path"')) {
+                    Write-Host 'The app opened and returned to connection setup.'
+                    return
+                  }
+                }
+              }
+              Start-Sleep -Seconds 1
+            }
+            $log = Join-Path $appData.FullName startup-error.log
+            if (Test-Path $log) { Get-Content $log }
+            throw 'WarehouseManagement did not open its connection screen.'
+          } finally {
+            Get-Process -Name WarehouseManagement -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: WarehouseManagement-Windows
