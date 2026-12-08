@@ -837,7 +837,7 @@
       <h2>Tìm kiếm &amp; bộ lọc</h2></div>
       <button class="ghost-link" id="reset" type="button">Xóa bộ lọc</button></div>
     <div class="field search"><label for="search">Tìm mã PO, vật tư, mô tả, nhà cung cấp</label>
-      <input id="search" type="search" autocomplete="off" placeholder="Nhập một hoặc nhiều mã, cách nhau bởi dấu phẩy…"></div>
+      <input id="search" type="search" autocomplete="off" placeholder="Nhập mã hoặc dán danh sách từ Excel…"></div>
     <div class="field"><label for="status-filter">Tình trạng nhận hàng</label>
       <select id="status-filter"><option value="all" selected>Tất cả trạng thái</option><option value="pending">Chưa hoàn tất</option>
       <option value="none">Chưa nhận</option><option value="partial">Nhận một phần</option>
@@ -949,7 +949,7 @@
         <h2>Báo cáo yêu cầu vật tư</h2></div>
         <button type="button" class="ghost-link" id="request-clear">Xóa bộ lọc</button></div>
       <div class="field search"><label for="request-search">Mã SAP, PO, tên vật tư, ghi chú</label>
-        <input id="request-search" type="search" autocomplete="off" placeholder="Tìm một hoặc nhiều mã..."></div>
+        <input id="request-search" type="search" autocomplete="off" placeholder="Nhập mã hoặc dán danh sách từ Excel…"></div>
       <div class="field"><label for="request-status">Trạng thái Request</label>
         <select id="request-status"><option value="">Tất cả</option>
           <option value="Done">Done</option><option value="Waiting for IR">Waiting for IR</option></select></div>
@@ -1029,7 +1029,7 @@
         <button type="button" class="button primary" id="dash-export">↓ Xuất Excel theo bộ lọc</button></div>
     </div>
     <section class="panel dash-filters" aria-label="Bộ lọc dashboard yêu cầu">
-      <div class="field"><label for="dash-search">Mã SAP, PO, tên vật tư, ghi chú</label><input type="search" id="dash-search" placeholder="Tìm một hoặc nhiều mã…"></div>
+      <div class="field"><label for="dash-search">Mã SAP, PO, tên vật tư, ghi chú</label><input type="search" id="dash-search" placeholder="Nhập mã hoặc dán danh sách từ Excel…"></div>
       <div class="field"><label for="dash-year">Năm yêu cầu</label><select id="dash-year"><option value="">Tất cả năm</option></select></div>
       <div class="field"><label for="dash-week">Tuần yêu cầu</label><select id="dash-week"><option value="">Tất cả tuần</option></select></div>
       <div class="field"><label for="dash-status">Trạng thái yêu cầu</label><select id="dash-status"><option value="">Tất cả</option></select></div>
@@ -1121,7 +1121,7 @@ const english={
   "Tìm kiếm & bộ lọc":"Search & filters",
   "Xóa bộ lọc":"Clear filters",
   "Tìm mã PO, vật tư, mô tả, nhà cung cấp":"Search by PO, material, description or supplier",
-  "Nhập một hoặc nhiều mã, cách nhau bởi dấu phẩy…":"Enter one or more codes, separated by commas…",
+  "Nhập mã hoặc dán danh sách từ Excel…":"Enter a code or paste a list from Excel…",
   "Tình trạng nhận hàng":"Receipt status",
   "Tất cả trạng thái":"All statuses",
   "Chưa nhận":"Not received",
@@ -1202,7 +1202,6 @@ const english={
   "ĐỐI CHIẾU NGUỒN DỮ LIỆU":"SOURCE RECONCILIATION",
   "Báo cáo yêu cầu vật tư":"Material request report",
   "Mã SAP, PO, tên vật tư, ghi chú":"SAP code, PO, material name or note",
-  "Tìm một hoặc nhiều mã...":"Search for one or more codes…",
   "Trạng thái Request":"Request status",
   "Tất cả":"All",
   "Kết quả đối chiếu":"Match result",
@@ -1246,7 +1245,6 @@ const english={
   "Ngân sách yêu cầu, tiến độ mua hàng và các điểm cần xử lý.":"Request value, purchasing progress and items that need attention.",
   "↻ Làm mới dữ liệu":"↻ Refresh data",
   "Bộ lọc dashboard yêu cầu":"Request dashboard filters",
-  "Tìm một hoặc nhiều mã…":"Search for one or more codes…",
   "Năm yêu cầu":"Request year",
   "Tất cả năm":"All years",
   "Tuần yêu cầu":"Request week",
@@ -1689,16 +1687,34 @@ function buildReport(poData,grData,allow105=false,only48=true){
 function pct(v){return Number.isFinite(v)?numeric.format(v)+"%":"—"}
 function statusText(s){return translateLabel({none:"Chưa nhận",partial:"Nhận một phần",done:"Đã đủ",excess:"Nhận vượt",invalid:"Cần kiểm tra"}[s]||s)}
 function sortValue(r,key){if(key==="lastGr")return r.latestGr;return r[key]}
-function searchMatch(r,value){
-  const terms=foldText(value).split(/[,;\n|]+/).map(t=>t.trim()).filter(Boolean);
-  if(!terms.length)return true;
+function searchTerms(value){
+  return foldText(value).split(/[,;\r\n\t|]+/).flatMap(term=>{
+    term=term.trim();
+    if(!term)return [];
+    return /^\d+(?:\s+\d+)+$/.test(term)?term.split(/\s+/):[term];
+  });
+}
+function pasteSearchCells(event){
+  const text=event.clipboardData?.getData("text/plain");
+  if(!text)return;
+  const cells=text.split(/[\r\n\t]+/);
+  if(cells.length===1)return;
+  const value=cells.map(cell=>cell.trim()).filter(Boolean).join(", ");
+  if(!value)return;
+  const input=event.currentTarget;
+  event.preventDefault();
+  input.setRangeText(value,input.selectionStart,input.selectionEnd,"end");
+  input.dispatchEvent(new Event("input",{bubbles:true}));
+}
+function searchMatch(r,terms){
   const text=r.searchText||foldText([r.po,r.item,r.material,r.description,r.supplier,
     r.buyer,r.plant,r.bill,r.key].join(" "));
   return terms.some(term=>text.includes(term));
 }
 function filteredRows(rows,options){
+  const terms=searchTerms(options.query);
   return rows.filter(r=>{
-    if(!searchMatch(r,options.query||""))return false;
+    if(terms.length&&!searchMatch(r,terms))return false;
     const statuses=filterValues(options.status);
     if(statuses.length&&!statuses.some(status=>status==="pending"?["none","partial","invalid"].includes(r.status):status===r.status))return false;
     if(!matchesFilter(options.supplier,r.supplier)||!matchesFilter(options.week,r.week))return false;
@@ -2047,8 +2063,7 @@ function buildRequestReport(source,poRows,opts={}){
   return rows;
 }
 function filterRequestRows(rows,filters){
-  const terms=foldText(filters.query||"")
-    .split(/[,;\n|]+/).map(x=>x.trim()).filter(Boolean);
+  const terms=searchTerms(filters.query);
   return rows.filter(r=>{
     if(terms.length&&!terms.some(term=>r.searchText.includes(term)))return false;
     if(!matchesFilter(filters.status,r.status))return false;
@@ -2358,6 +2373,9 @@ function exportXlsx(){
   const blob=makeXlsx(state.filtered),url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download="PO_GR_Report_"+todayISO()+".xlsx";document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+for(const name of ["search","request-search","dash-search"]){
+  id(name).addEventListener("paste",pasteSearchCells);
 }
 let timer;
 for(const key of ["search","status-filter","supplier-filter","po-week","date-from","date-to","overdue-only"]){
