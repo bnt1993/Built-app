@@ -78,8 +78,8 @@ async function dashboard(browser){
   await page.locator('#dashboard-hall').selectOption('hall1');await page.locator('#dashboard-range-mode').selectOption('year');
   await page.locator('#dashboard-value-period').selectOption('month');await page.locator('#dashboard-usage-period').selectOption('month');
   await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('#view-dashboard').scrollTop=0;});await shot(page,'dashboard-'+lang+'-start');
-  await shot(page,'dashboard-'+lang+'-value',page.locator('#insight-value-trend').locator('xpath=ancestor::section[contains(@class,"dashboard-chart")][1]'));
-  await shot(page,'dashboard-'+lang+'-movement',page.locator('#insight-usage').locator('xpath=ancestor::section[contains(@class,"dashboard-chart")][1]'));
+  await shot(page,'dashboard-'+lang+'-value',page.locator('#insight-value-trend').locator('..'));
+  await shot(page,'dashboard-'+lang+'-movement',page.locator('#insight-usage').locator('..'));
   await shot(page,'dashboard-'+lang+'-stock',page.locator('#warehouse-stock-coverage').locator('..'));
   await shot(page,'dashboard-'+lang+'-compare','#warehouse-compare-panel');
   await page.locator('#tab-analytics').click();
@@ -106,19 +106,19 @@ async function request(browser){
  await page.waitForFunction(()=>document.querySelector('#request-stat-total').textContent.trim()==='32',{},{timeout:30000});
  await page.evaluate(()=>window.scrollTo(0,0));
  // Keep the actual top navigation and source controls visible.
- await shot(page,'request-en-start',page.locator('.report-tabs'));
+ await page.screenshot({path:path.join(target,'request-en-start.jpeg'),type:'jpeg',quality:82,clip:{x:0,y:0,width:1680,height:145}});
  await shot(page,'request-en-list');
  const rows=page.locator('#request-body tr');
- await rows.nth(2).dblclick();await shot(page,'request-en-detail','#request-dialog');await page.locator('#request-dialog-close').click();
+ await rows.filter({hasText:'4810000002'}).first().dblclick();await shot(page,'request-en-detail','#request-dialog');await page.locator('#request-dialog-close').click();
  await page.locator('#tab-request-dashboard').click();
  await page.waitForFunction(()=>document.querySelectorAll('#dash-kpis .dash-metric').length>0,{},{timeout:30000});
  await page.evaluate(()=>window.scrollTo(0,0));
  await shot(page,'request-en-dashboard');
- await shot(page,'request-en-charts',page.locator('#dash-trend-chart').locator('..'));
+ await page.evaluate(()=>document.querySelector('.dash-grid').scrollIntoView({block:'start'}));await shot(page,'request-en-charts');
  await shot(page,'request-en-table','.dash-detail-panel');
  await page.locator('#tab-po-gr').click();await page.evaluate(()=>window.scrollTo(0,0));
  await shot(page,'request-en-po');
- await page.locator('#report-body tr').nth(2).dblclick();await shot(page,'request-en-gr','#details-dialog');await page.locator('#close-dialog').click();
+ await page.locator('#report-body tr').filter({hasText:'4810000002'}).first().dblclick();await shot(page,'request-en-gr','#details-dialog');await page.locator('#close-dialog').click();
  await page.locator('.source-details summary').click();
  await shot(page,'request-en-sources','.source-details');
  await page.close();
