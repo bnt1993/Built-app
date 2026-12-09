@@ -6645,7 +6645,7 @@ const CHECKING_SPLIT_MODE="report";
     function dinhDangRutGonKho(n){
       if(!Number.isFinite(n))return "—";
       const locale=ngonNguHienTai==="en"?"en-US":"vi-VN";
-      const number=new Intl.NumberFormat(locale,{maximumFractionDigits:1});
+      const number=new Intl.NumberFormat(locale,{minimumFractionDigits:1,maximumFractionDigits:1});
       const a=Math.abs(n);
       if(a>=1e9)return number.format(n/1e9)+(ngonNguHienTai==="en"?"B":" tỷ");
       if(a>=1e6)return number.format(n/1e6)+(ngonNguHienTai==="en"?"M":" triệu");
@@ -11553,9 +11553,19 @@ const CHECKING_SPLIT_MODE="report";
         return;
       }
 
-      const totalOutAll = allItems.reduce((s, r) => s + r.value, 0);
-      datKpiPhanTich("out-value",dinhDangRutGonKho(totalOutAll)+" ₫",
-        tuDien("analyticsKpiOutNote",{count:dinhDangSoLuong.format(allItems.length)}),dinhDangGiaTriKho(totalOutAll));
+      // Keep this KPI aligned with the department-distribution chart: only
+      // outbound transactions mapped to a configured Cost Center are included.
+      const analyticsRows = lichSuTheoHall();
+      const analyticsAmountCol = cotGiaTriLichSuKho();
+      const analyticsSapCol = cotMaSapLichSuKho();
+      const analyticsCostCol = cotHistoryTheoTen(historyColumns,
+        ["Cost Center","CostCenter","Trung tâm chi phí"]);
+      const analyticsDepartmentData = analyticsRows && analyticsAmountCol >= 0 ?
+        tinhBieuDoXuatKho(analyticsRows,range,analyticsAmountCol,analyticsSapCol,analyticsCostCol) : null;
+      const totalOutAll = analyticsDepartmentData?.departmentTotal;
+      datKpiPhanTich("out-value",totalOutAll==null?"—":dinhDangRutGonKho(totalOutAll)+" ₫",
+        tuDien("analyticsKpiOutNote",{count:dinhDangSoLuong.format(allItems.length)}),
+        totalOutAll==null?"":dinhDangGiaTriKho(totalOutAll));
 
       const minFilter = Math.max(0, Number(slider.value) || 0);
       sliderOut.textContent = dinhDangGiaTriKho(minFilter);
@@ -13575,11 +13585,13 @@ function tinhBieuDoXuatKho(rows, range, amountCol, sapCol, costCol) {
   const byDepartment = new Map(warehouseDepartments.map(([name, code], index) =>
     [code,{name,code,color:warehouseDepartmentColors[index],value:0,count:0}]));
   let total = 0, mapped = 0, paretoTotal = 0;
+  let outboundTotal = 0, unmappedValue = 0, unmappedCount = 0;
   for (const row of rows) {
     if (row.type !== "out" || row.date < range.from || row.date > range.to || !row.date) continue;
     const value = Math.abs(chuyenThanhSo(row.cells[amountCol]));
     if (!Number.isFinite(value) || value <= 0) continue;
     total++;
+    outboundTotal += value;
     const sap = sapCol < 0 ? "" : chuanHoaMaSap(row.cells[sapCol]);
     if (sap) {
       bySap.set(sap, (bySap.get(sap) || 0) + value);
@@ -13591,6 +13603,11 @@ function tinhBieuDoXuatKho(rows, range, amountCol, sapCol, costCol) {
       department.value += value;
       department.count++;
       mapped++;
+    } else {
+      // Preserve outbound transactions whose Cost Center is blank or is not in
+      // the configured department list, so the donut total matches Overview.
+      unmappedValue += value;
+      unmappedCount++;
     }
   }
   const ranked = [...bySap].sort(([a, av], [b, bv]) => bv-av || a.localeCompare(b));
@@ -13607,7 +13624,8 @@ function tinhBieuDoXuatKho(rows, range, amountCol, sapCol, costCol) {
   const departments = [...byDepartment.values()].filter(row => row.count).sort((a,b) => b.value-a.value);
   const topShare = top.reduce((sum, row) => sum + row.value, 0) / (paretoTotal || 1);
   return {top,topShare,groupACount,paretoTotal,total,mapped,departments,
-    departmentTotal:departments.reduce((sum,row) => sum+row.value, 0)};
+    unmappedValue,unmappedCount,
+    departmentTotal:departments.reduce((sum,row) => sum + row.value, 0)};
 }
 
 let warehouseOutboundCache, warehouseOutboundRendered, warehouseOutboundFrame = 0;
@@ -13652,7 +13670,7 @@ function veBieuDoXuatTheoKy() {
     const percent = new Intl.NumberFormat(ngonNguHienTai === "en" ? "en-US" : "vi-VN",
       {style:"percent",maximumFractionDigits:1});
     const kpis = [
-      [dinhDangRutGonKho(data.paretoTotal)+" ₫", "analyticsKpiOutTitle"],
+      [dinhDangRutGonKho(data.departmentTotal)+" ₫", "analyticsKpiOutTitle"],
       [percent.format(data.topShare), "dashboardParetoTopShare"],
       [tuDien("dashboardSkuCount",{count:dinhDangSoLuong.format(data.groupACount)}), "dashboardParetoGroupShare"]
     ];
@@ -13697,7 +13715,7 @@ function vePhanBoXuatTheoBoPhan(chart,data,costCol) {
     </div><div class="department-donut-list">${data.departments.map(row =>
       `<div class="department-donut-row" title="${thoatHTML(row.code+" · "+dinhDangGiaTriKho(row.value))}">
         <i style="width:8px;height:8px;border-radius:50%;background:${row.color}"></i>
-        <span><b>${thoatHTML(row.name)}</b><small>${thoatHTML(dinhDangRutGonKho(row.value))} ₫</small></span>
+        <span><b>${thoatHTML(row.name)}</b><small style="display:block;margin-top:3px;font-size:10px;font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums;white-space:nowrap">${thoatHTML(dinhDangRutGonKho(row.value))} ₫</small></span>
         <strong>${percent.format(row.value/data.departmentTotal)}</strong></div>`).join("")}</div></div>
     <p class="department-outbound-foot">${thoatHTML(tuDien("dashboardDepartmentScope",{
       mapped:dinhDangSoLuong.format(data.mapped),total:dinhDangSoLuong.format(data.total)}))}</p>`;
