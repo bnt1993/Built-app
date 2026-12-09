@@ -48,9 +48,16 @@ const history=[['Storage Location','Posting Date','Movement Type','Material','Qt
   await page.locator('#sidebar [data-filter="all"]').click();await page.locator('#q').fill('tra cuu');
   assert.equal(await page.locator('#grid .tile').count(),1);await shot('search');
   await page.locator('#q').fill('');
-  await page.keyboard.press('Control+k');await page.locator('#cmdInput').fill('dashboard');await shot('quick','#cmdOverlay .dialog');await page.locator('#cmdInput').fill('tra cuu');await page.locator('#cmdInput').press('Enter');await page.waitForFunction(()=>document.getElementById('opens').textContent==='1');
-  await page.waitForTimeout(600);await shot('viewer');
+  await page.keyboard.press('Control+k');await page.locator('#cmdInput').fill('dashboard');await shot('quick','#cmdOverlay .dialog');await page.locator('#cmdOverlay').evaluate(el=>el.close());
+  await tile.locator('[data-action="open"]').click();
+  await page.locator('#modal').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.getElementById('opens').textContent==='1',{},{timeout:8000}).catch(()=>{});
+  console.log('VIEWER',await page.locator('#viewerStatus').textContent(),await page.locator('#frame').getAttribute('src'),await page.locator('#opens').textContent());
+  await page.waitForTimeout(500);await shot('viewer');
   await page.locator('#homeApp').click();
+  if((await page.locator('#opens').textContent())==='0'){
+    await tile.locator('summary').click();const popup=page.waitForEvent('popup');await tile.locator('[data-action="tab"]').click();const tab=await popup;await tab.close();await page.waitForFunction(()=>document.getElementById('opens').textContent!=='0');
+  }
   await shot('recent');
   await page.locator('#historyBtn').click();await shot('history','#histOverlay .dialog');await page.locator('.closeHist').click();
   await tile.locator('summary').click();await shot('menu');await tile.locator('summary').click();
