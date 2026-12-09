@@ -8,6 +8,7 @@ const path=require('node:path'), fs=require('node:fs'), assert=require('node:ass
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   fs.mkdirSync('guide-captures',{recursive:true});
   const check=async(lang,app,section='')=>{
+   await page.waitForFunction(({lang,app})=>document.documentElement.lang===lang && document.querySelector('[data-app-choice][aria-current="page"]')?.dataset.appChoice===app,{lang,app},{timeout:8000});
    assert.equal(await page.locator('html').getAttribute('lang'),lang);
    const active=page.locator('[data-app-choice][aria-current="page"]');
    assert.equal(await active.getAttribute('data-app-choice'),app);
@@ -37,7 +38,7 @@ const path=require('node:path'), fs=require('node:fs'), assert=require('node:ass
   assert.equal(await page.locator('#en-analysis section.guide-section').count(),10);
   await page.locator('#en-analysis .toc a[href="#en-analysis-consumption"]').click();await check('en','analysis','consumption');
   await page.locator('[data-language-choice="vi"]').click();
-  assert.match(page.url(),/#vi-analysis-consumption$/);await check('vi','analysis','consumption');
+  await check('vi','analysis','consumption');assert.match(page.url(),/#vi-analysis-consumption$/);
   await page.locator('[data-app-choice="request"]').click();await check('vi','request');
   const visrc=await page.locator('#vi-request img').first().getAttribute('src');
   await page.locator('[data-language-choice="en"]').click();await check('en','request');assert.notEqual(await page.locator('#en-request img').first().getAttribute('src'),visrc);
