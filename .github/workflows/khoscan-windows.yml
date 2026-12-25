@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'KhoScan/KhoScan.*'
+      - 'KhoScan/KhoScan-Setup.exe'
       - 'KhoScan/build.ps1'
       - 'KhoScan/test.ps1'
       - '.github/workflows/khoscan-windows.yml'
@@ -18,7 +19,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Compile launcher and installer
+      - name: Verify checked-in x64 package and embedded content
+        shell: pwsh
+        working-directory: KhoScan
+        run: |
+          $hash = (Get-FileHash KhoScan-Setup.exe -Algorithm SHA256).Hash
+          if ($hash -ne ((Get-Content SHA256SUMS -Raw) -split '\s+')[0]) { throw "Invalid installer hash" }
+          $binary = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes((Resolve-Path KhoScan-Setup.exe)))
+          $page = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes((Resolve-Path KhoScan.html)))
+          if (!$binary.Contains($page)) { throw "Embedded page does not match" }
+      - name: Compile alternative Inno Setup installer
         shell: pwsh
         run: ./KhoScan/build.ps1
       - name: Test install, scan and uninstall
@@ -26,29 +36,6 @@ jobs:
         run: ./KhoScan/test.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: KhoScan-Windows
+          name: KhoScan-Windows-Inno
           path: KhoScan/dist/KhoScan-Setup.exe
           if-no-files-found: error
-  publish:
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: KhoScan-Windows
-          path: KhoScan
-      - name: Save tested installer in Built-app
-        working-directory: KhoScan
-        run: |
-          sha256sum KhoScan-Setup.exe > SHA256SUMS
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f -- KhoScan-Setup.exe SHA256SUMS
-          git diff --cached --quiet && exit 0
-          git commit -m "Publish tested KhoScan installer for ${GITHUB_SHA:0:8}"
-          git push origin HEAD:main

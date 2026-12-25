@@ -18,4 +18,8 @@ File Excel và lịch sử chỉ nằm trong phiên đang mở. **Xuất Excel**
 
 ## Biên dịch
 
-Trên Windows, cài Inno Setup 6 và dùng Windows PowerShell để chạy `.\build.ps1`. Trình biên dịch C# đi kèm .NET Framework 4.x. Kết quả nằm ở `dist\KhoScan-Setup.exe`. Tệp HTML chứa các tài nguyên, mã nguồn giao diện và giấy phép của Inter và Lucide.
+Bản x64 trong thư mục này chứa cả chương trình mở và giao diện HTML. Bộ cài ghi hai tệp vào `%LOCALAPPDATA%\KhoScan`, tạo lối tắt trên Desktop và trong Start, đăng ký mục gỡ cài đặt theo người dùng hiện tại. Kiểm tra SHA-256 bằng PowerShell với `Get-FileHash .\KhoScan-Setup.exe` và đối chiếu với [SHA256SUMS](./SHA256SUMS).
+
+Để tạo lại bản x64 trên Linux, dùng GCC 14 cho x86-64, GNU binutils hỗ trợ i386pep, libLLVM 19 và Python 3. Chạy `python3 native/build.py` từ thư mục KhoScan. Mã nguồn nằm trong [native](./native). Lệnh này biên dịch chương trình mở rồi đóng gói cùng KhoScan.html vào KhoScan-Setup.exe.
+
+Ngoài ra, có thể tạo bản dùng Inno Setup trên Windows bằng Inno Setup 6 và `.\build.ps1`. Trình biên dịch C# đi kèm .NET Framework 4.x. Bản này nằm ở `dist\KhoScan-Setup.exe`. Chỉ cài một trong hai bản. Tệp HTML chứa các tài nguyên, mã nguồn giao diện và giấy phép của Inter và Lucide.
