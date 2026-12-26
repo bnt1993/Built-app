@@ -1,14 +1,22 @@
-# MailDesk cho Outlook Classic
+# MailDesk 1.0.1 cho Outlook Classic
 
 Máy chủ web nội bộ và bộ gửi thư trong một ứng dụng Windows. Bạn có thể hẹn giờ, gửi hằng ngày hoặc cho ứng dụng khác kích hoạt mẫu thư đã duyệt. Khi đến hạn, MailDesk gọi lệnh gửi của Outlook trên máy chủ.
 
 **[Tải MailDesk.exe](https://github.com/bnt1993/Built-app/raw/refs/heads/main/MailDesk/MailDesk.exe)** · [Mã kiểm tra SHA-256](SHA256SUMS)
 
+## Cập nhật từ 1.0 nếu gặp lỗi xác nhận tài khoản
+
+1. Vào **Hàng đợi → Tạm dừng**. Nhấp phải biểu tượng MailDesk ở khay hệ thống Windows, chọn **Thoát MailDesk**. Đóng tab web chưa thoát chương trình.
+2. Tải và thay thế EXE ở vị trí cũ. Giữ nguyên thư mục dữ liệu trong `%LOCALAPPDATA%\MailDesk`. Mở Outlook Classic rồi mở MailDesk bằng cùng tài khoản Windows.
+3. Vào **Cài đặt → Kiểm tra Outlook**. Tính năng này chỉ tạo thư trống trong bộ nhớ để xác minh tài khoản, không gửi hoặc lưu thư và không đổi cài đặt. Với một tài khoản duy nhất đã khớp địa chỉ, MailDesk có thể dùng mặc định của Outlook. Nếu có nhiều tài khoản, ứng dụng phải kiểm tra được đúng địa chỉ trên thư mới. Trường hợp chọn sai sẽ bị chặn trước lệnh gửi.
+4. Nếu kết quả màu xanh, kiểm tra Hộp thư đi và Thư đã gửi. Thư cũ đang chờ thử lại do lỗi “Không xác nhận được tài khoản Outlook” sẽ được giữ ở **Lịch sử → Lỗi** cùng tệp đính kèm. Nếu thư chưa đi và bạn vẫn muốn gửi, mở thư đó và chọn **Thử lại** một lần. Kiểm tra hàng đợi và bấm **Tiếp tục** khi sẵn sàng. Không tạo thêm bản sao.
+5. Nếu kết quả màu đỏ, kiểm tra địa chỉ gửi chính trong Outlook Classic ở **File → Account Settings → Account Settings → Email**. Địa chỉ gửi có thể khác địa chỉ nhận. Nếu cần hỗ trợ, chỉ chia sẻ thông báo lỗi đã che dữ liệu nội bộ.
+
 ## Dùng lần đầu
 
 1. Trên Windows 10/11 có .NET Framework 4.8 trở lên, mở **Outlook Classic** bằng tài khoản Windows thường dùng. Lưu file EXE ở một thư mục cố định rồi mở bằng cùng tài khoản. Không cần cài Python hoặc nhập mật khẩu Outlook vào MailDesk. Bản portable chưa ký số. Nếu công ty chặn file, hãy nhờ IT kiểm tra trước khi sử dụng.
 2. Trình duyệt tự mở bảng điều khiển. Chọn **Soạn thư thử** hoặc một mẫu bàn giao ca, báo cáo tồn kho, nhắc việc. Điền địa chỉ của mình, chọn **Xem trước** rồi **Chạy thử**. Kiểm tra **Lịch sử**. Chế độ này mô phỏng hàng đợi, không gọi Outlook.
-3. Để gửi thật, vào **Cài đặt**. Nhập đúng địa chỉ SMTP chính của tài khoản đã có trong Outlook. Ban đầu, danh sách người nhận chỉ nên có email của bạn. Bật **Gửi thật qua Outlook**, lưu và xác nhận. Nếu có thư đang chờ, hoàn tất hoặc hủy chúng trước khi đổi chế độ.
+3. Để gửi thật, vào **Cài đặt**. Nhập đúng địa chỉ SMTP chính của tài khoản đã có trong Outlook. Chọn **Kiểm tra Outlook** để xác minh. Ban đầu, danh sách người nhận chỉ nên có email của bạn. Bật **Gửi thật qua Outlook**, lưu và xác nhận. Nếu có thư đang chờ, hoàn tất hoặc hủy chúng trước khi đổi chế độ.
 4. Tạo một thư mới gửi cho mình, chọn **Gửi qua Outlook** rồi kiểm tra Hộp thư đến và Thư đã gửi. Lệnh này đưa thư vào hàng đợi, không cần bấm Send lần nữa trong Outlook nếu chính sách công ty cho phép. Nếu có cảnh báo bảo mật, hãy kiểm tra với IT. Sau khi thử thành công, thêm các địa chỉ cần thiết vào danh sách được phép.
 5. Giữ máy thức, phiên Windows đăng nhập, Outlook và MailDesk đang chạy. Đóng tab trình duyệt vẫn xử lý thư. Nhấp đúp biểu tượng MailDesk ở khay hệ thống hoặc chạy lại EXE để mở trang quản trị. Nhấp phải để thoát. Tùy chọn chạy lúc đăng nhập chỉ khởi động MailDesk.
 
@@ -25,7 +33,7 @@ Trang quản trị chỉ ở máy chủ trên 127.0.0.1 cổng 8743. Mở từ �
 | Trạng thái | Việc cần làm |
 | --- | --- |
 | Đã chạy thử | Không phát sinh email thật. Tạo thư mới sau khi đổi chế độ. |
-| Chờ thử lại | Kiểm tra Outlook, tài khoản và mạng. Chỉ lỗi trước lệnh gửi mới được tự thử lại sau 15, 60 và 300 giây. |
+| Chờ thử lại | Kiểm tra Outlook, tài khoản và mạng. Lỗi tạm thời trước lệnh gửi được tự thử lại sau 15, 60 và 300 giây. |
 | Đã chuyển Outlook | Outlook đã nhận lệnh. Kiểm tra Hộp thư đi, Thư đã gửi và thư báo lỗi nếu cần xác nhận việc phát thư. |
 | Lỗi | Chưa gọi lệnh gửi. Sửa nguyên nhân và chọn Thử lại để tạo một lần gửi mới. |
 | Cần kiểm tra | Có thể thư đã đi. Đối chiếu Outlook trước khi tạo lại. Mục này không tự gửi lại và dừng lịch lặp liên quan. |

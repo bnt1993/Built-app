@@ -19,6 +19,8 @@ namespace MailDesk
         readonly Action<Job,Store,Action> dispatch;
         public readonly Lan lan;
         public readonly string AdminUrl;
+        public Func<string,string> ProbeSender;
+        bool probing;
         public volatile bool outlookOpen;
         public volatile bool blocked;
         bool committing;
@@ -86,6 +88,10 @@ namespace MailDesk
             lan=new Lan(this);
             foreach (var j in s.jobs.Where(x=>x.state=="sending").ToList())
                 Finish(j,"uncertain","Ứng dụng dừng khi đang xử lý. Kiểm tra Hộp thư đi và Thư đã gửi trước khi tạo lại.",clock());
+            // A 1.0 sender check stopped before Send. Keep the original file, but require an explicit retry after upgrading.
+            foreach (var j in s.jobs.Where(x=>x.state=="retry" && x.mode=="live" &&
+                     x.message=="Không xác nhận được tài khoản Outlook. Đã dừng gửi.").ToList())
+                Finish(j,"failed","Bản 1.0 chưa gọi lệnh gửi. Kiểm tra Outlook trong Cài đặt rồi chọn Thử lại một lần.",clock());
             Save();
             if (s.ip!="") {
                 try { lan.Start(s.ip,s.pfx); } catch { lan.error="Không mở được LAN. Kiểm tra IP hoặc cổng 8744 rồi bật lại."; }
@@ -131,8 +137,24 @@ namespace MailDesk
             return new SnapshotView { ok=true, admin=admin, user=actor.name, mode=s.mode, paused=s.paused,
                 outlook=outlookOpen, now=Stamp(clock()), settings=settings, jobs=jobs, templates=templates };
         }
+        byte[] CheckSender(string sender,string bearer,bool local)
+        {
+            string address;
+            lock(gate) {
+                if(User(bearer,local)!=Owner) throw new Problem("Chỉ quản trị viên trên máy chủ được kiểm tra Outlook.",403);
+                if(blocked || committing || probing || ProbeSender==null) throw new Problem("Không thể kiểm tra ngay. Hãy thử lại sau.",503);
+                var accounts=Addresses(sender,1);
+                if(accounts.Length!=1) throw new Problem("Nhập địa chỉ gửi để kiểm tra.");
+                address=accounts[0];
+                probing=true;
+            }
+            try { return Codec.Encode(new Response{ok=true,message=ProbeSender(address)}); }
+            finally { lock(gate) probing=false; }
+        }
+
         public byte[] Handle(Request r,string bearer,bool local)
         {
+            if(r!=null && r.action=="probe") return CheckSender(r.sender,bearer,local);
             lock(gate) {
                 if(blocked) throw new Problem("Đã dừng do lỗi lưu trữ. Kiểm tra ổ đĩa và khởi động lại.",503);
                 var actor=User(bearer,local);
@@ -290,7 +312,7 @@ namespace MailDesk
         {
             Job j;
             lock(gate) {
-                if (blocked || s.paused || committing) return;
+                if (blocked || s.paused || committing || probing) return;
                 DateTime now=clock();
                 j=s.jobs.Where(x=>x.Pending() && Parse(x.due)<=now).OrderBy(x=>x.due).ThenBy(x=>x.created).FirstOrDefault();
                 if (j==null) return;
@@ -306,19 +328,20 @@ namespace MailDesk
                 j.state="sending"; j.attempts++;
                 Save();
             }
-            bool started=false, completed=false;
+            bool started=false, completed=false, permanent=false;
             string error="";
             try {
                 dispatch(j,disk,delegate {started=true;});
                 completed=true;
             } catch(Exception e) {
+                permanent=e is Problem && ((Problem)e).Status==409;
                 error=e is Problem?e.Message:"Lỗi Outlook (0x"+e.HResult.ToString("X8")+").";
             }
             lock(gate) {
                 var now=clock();
                 if (completed) Finish(j,"submitted","Đã chuyển cho Outlook. Xem Thư đã gửi hoặc Hộp thư đi để kiểm tra.",now);
                 else if (started) Finish(j,"uncertain","Chưa rõ kết quả. Không tự gửi lại. Hãy kiểm tra trong Outlook. "+error,now);
-                else if (j.attempts<4) {
+                else if (!permanent && j.attempts<4) {
                     j.state="retry";
                     j.due=Stamp(now.AddSeconds(new[]{15,60,300}[j.attempts-1]));
                     j.message=error;

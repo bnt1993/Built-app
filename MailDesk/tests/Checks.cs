@@ -30,6 +30,7 @@ public class Checks
     {
         calls++;
         Assert(store.Load().jobs.Single(x=>x.id==job.id).state=="sending","durable claim");
+        if(behavior=="sender mismatch") throw new Problem("sender mismatch",409);
         if(behavior=="unavailable") throw new Problem("Outlook closed");
         if(job.blob!=null) {
             string path=store.Extract(job,Path.Combine(folder,"send-test"));
@@ -88,10 +89,62 @@ public class Checks
             }
         } finally {server.Stop();}
     }
+    static void CheckSender()
+    {
+        const string me="self@example.org", other="another@example.org";
+        string[] single={me}, multi={other,me};
+        int writes=0;
+        Action<int> write=i=>{writes++;Assert(i==1,"SMTP match on second account");};
+        var result=Outlook.BindSender(single," SELF@EXAMPLE.ORG ",write,()=>null);
+        Assert(writes==0 && result.Contains("duy nhất"),"unset account on a new single-profile message");
+        Outlook.BindSender(single,me,write,()=>" SELF@example.org ");
+        Assert(writes==0,"do not change the single account");
+        Reject(()=>Outlook.BindSender(single,other,write,()=>null),409);
+        Reject(()=>Outlook.BindSender(single,me,write,()=>other),409);
+        Reject(()=>Outlook.BindSender(single,me,write,()=>""),409);
+        Reject(()=>Outlook.BindSender(new string[0],me,write,()=>null),409);
+        Reject(()=>Outlook.BindSender(new[]{me,me},me,write,()=>me),409);
+        Assert(writes==0,"never set an ambiguous mailbox");
+        Outlook.BindSender(multi,me,write,()=>me);
+        Reject(()=>Outlook.BindSender(multi,me,write,()=>null),409);
+        Reject(()=>Outlook.BindSender(multi,me,write,()=>other),409);
+        Reject(()=>Outlook.BindSender(new[]{null,me},me,write,()=>null),409);
+        Assert(writes==4,"explicit binding for multi-account profiles");
+        int probes=0;
+        service.ProbeSender=value=>{probes++;return value;};
+        var check=new Request{action="probe",sender=" SELF@example.org "};
+        Reject(()=>Post(check,"unauthorized"),403);
+        Reject(()=>Post(new Request{action="probe",sender=me+";"+other}),400);
+        Assert(Post(check).message==me && probes==1 && calls==0 && Read().jobs.Count==0,"local probe never sends or enqueues");
+    }
+    static void CheckUpgrade()
+    {
+        var request=Mail();
+        request.filename="Report.txt";request.data=Convert.ToBase64String(Encoding.UTF8.GetBytes("Mẫu"));
+        string id=Post(request).id;
+        var saved=disk.Load();
+        var old=saved.jobs.Single(x=>x.id==id);
+        old.state="retry";old.attempts=2;
+        old.message="Không xác nhận được tài khoản Outlook. Đã dừng gửi.";
+        disk.Write(saved);
+        Boot();service.Tick();
+        var recovered=Read().jobs.Single(x=>x.id==id);
+        Assert(recovered.state=="failed" && recovered.blob!=null && calls==7,"old retries held with files");
+        Post(new Request{action="retry",id=id});
+        behavior="sender mismatch";service.Tick();
+        var failed=Read().jobs.First();
+        Assert(failed.state=="failed" && failed.attempts==1 && failed.blob==recovered.blob,"stop on a sender conflict");
+        behavior="";
+        Post(new Request{action="retry",id=failed.id});
+        service.Tick();service.Tick();
+        Assert(Read().jobs.First().state=="submitted" && calls==9,"one explicit retry with attachment");
+        Reject(()=>Post(new Request{action="retry",id=failed.id}));
+    }
     static void Test()
     {
         Boot();
         CheckHttp();
+        CheckSender();
         Assert(Read().mode=="test" && !Read().paused && Read().admin,"safe defaults");
         Reject(()=>service.Handle(new Request{action="state"},"bad",true),401);
         var test=Mail("test"); var first=Post(test);
@@ -147,6 +200,9 @@ public class Checks
         Assert(Read().jobs.First().state=="uncertain"&&calls==7,"interrupted dispatch");
         Assert(!Read(user).admin&&Read(user).settings==null&&!Read(user).jobs.Any(),"operator privacy");
         Reject(()=>Post(Mail(),user),403);Reject(()=>Post(settings,user),403);
+        CheckUpgrade();
+        service.ProbeSender=_=>{throw new Exception("operator must not probe");};
+        Reject(()=>Post(new Request{action="probe",sender="self@example.org"},user),403);
         var template=Mail().mail;template.bcc="second@example.org";template.body="Note {{ghichu}}";
         var t=Post(new Request{action="template",name="Kho",mail=template,enabled=true});
         Assert(Read(user).templates.Single().mail.bcc=="","private bcc");

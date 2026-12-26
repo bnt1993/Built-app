@@ -159,12 +159,15 @@ function templates(){
 function settings(){
  const s=model.settings;
  return `<div class="options"><form class="panel form" id="settings"><h3>Tài khoản và quyền gửi</h3>
+ <div class="checkSender">
  <label>Địa chỉ gửi trên Outlook Classic<input name="sender" type="email" value="${esc(s.sender)}" placeholder="ban@congty.vn" maxlength="254"></label>
+ ${button('probe','Kiểm tra Outlook','shield','light')}
+ <small id="probeResult" role="status" aria-live="polite">Chỉ kiểm tra tài khoản, không gửi email.</small></div>
  <label>Người nhận được phép<textarea name="allowed" rows="4" placeholder="Địa chỉ thứ nhất; địa chỉ thứ hai">${esc(s.allowed)}</textarea><small>Áp dụng cho cả To, Cc và Bcc khi gửi thật. Mỗi dòng một email hoặc cách nhau bằng dấu chấm phẩy.</small></label>
  <label class="switch"><input type="checkbox" name="live" ${!test()?'checked':''}><span>Gửi thật qua Outlook<small>Khi bật, ứng dụng tự gửi mà không mở cửa sổ soạn thư.</small></span></label>
  <label class="switch"><input type="checkbox" name="startup" ${s.startup?'checked':''}><span>Chạy khi đăng nhập Windows<small>MailDesk sẽ thu nhỏ vào khay hệ thống.</small></span></label>
  <div class="actions"><button class="primary">${icon('save',17)}Lưu cài đặt</button></div></form>
- <section class="panel help"><i class="tile mint">${icon('shield')}</i><h3>Lần đầu sử dụng</h3><ol><li>Mở Outlook Classic trên máy này.</li><li>Điền địa chỉ gửi và thêm chính bạn vào danh sách người nhận.</li><li>Bật gửi thật, lưu rồi gửi một thư cho mình để kiểm tra.</li></ol><p>Thư chạy thử không được gửi lại khi bật gửi thật. Hãy hoàn tất hoặc hủy lịch cũ trước khi đổi chế độ.</p><p>Ứng dụng sử dụng phiên Windows hiện tại và không lưu mật khẩu Outlook.</p></section></div>`;
+ <section class="panel help"><i class="tile mint">${icon('shield')}</i><h3>MailDesk 1.0.1</h3><ol><li>Mở Outlook Classic trên máy này.</li><li>Nhập địa chỉ gửi, chọn Kiểm tra Outlook và thêm chính bạn vào danh sách người nhận.</li><li>Bật gửi thật, lưu rồi gửi một thư cho mình để kiểm tra.</li></ol><p>Thư chạy thử không được gửi lại khi bật gửi thật. Hãy hoàn tất hoặc hủy lịch cũ trước khi đổi chế độ.</p><p>Ứng dụng sử dụng phiên Windows hiện tại và không lưu mật khẩu Outlook.</p></section></div>`;
 }
 function lan(){
  const s=model.settings;
@@ -240,6 +243,7 @@ function detail(j){
  modal('Chi tiết thư',`<div class="actions"><span class="pill ${states[j.state][1]}">${states[j.state][0]}</span>${j.mode==='test'?'Chạy thử':'Gửi thật'} · ${esc(j.author)}</div>
  <p>${j.daily?'Hằng ngày từ':'Giờ gửi'} ${pretty(j.originalDue)}${j.state==='retry'?'<br>Thử lại '+pretty(j.due):''}</p>
  ${j.message?`<p class="helptext">${esc(j.message)}</p>`:''}
+ ${model.admin&&j.sender?`<p><b>Gửi từ</b> ${esc(j.sender)}</p>`:''}
  ${letter(j.mail,j.originalDue)}
  ${j.filename?`<p>${icon('clip',16)} ${esc(j.filename)} · ${Math.ceil(j.bytes/1024)} KB</p>`:''}
  <small>Mã thư ${j.id} · Tạo lúc ${pretty(j.created)}</small>`,foot,true);
@@ -291,6 +295,19 @@ async function action(btn){
  const a=btn.dataset.act,id=btn.dataset.id;
  const t=model.templates.find(t=>t.id===id);
  switch(a){
+ case 'probe':{
+  const field=$('#settings').elements.sender, status=$('#probeResult'), address=field.value.trim();
+  if(!address){field.focus();status.className='danger';status.textContent='Nhập địa chỉ gửi cần kiểm tra.';break;}
+  if(!field.reportValidity())break;
+  status.className='';status.textContent='Đang kiểm tra tài khoản…';btn.disabled=true;field.readOnly=true;
+  try{
+   const res=await api('probe',{sender:address});
+   status.className='success';status.textContent=res.message+' Chưa gửi email.';
+  }catch(e){
+   status.className='danger';status.textContent=e.name==='TimeoutError'||e.name==='TypeError'?'Không thể kết nối. Hãy kiểm tra Outlook và thử lại.':e.message;
+  }finally{btn.disabled=false;field.readOnly=false;}
+  break;
+ }
  case 'menu':document.body.classList.toggle('open');break;
  case 'nav':go(id);break;
  case 'refresh':await refresh(true);break;
@@ -326,7 +343,11 @@ async function run(fn){
 }
 document.addEventListener('click',ev=>{const el=ev.target.closest('[data-act]');if(el)run(()=>action(el));});
 document.addEventListener('submit',ev=>{ev.preventDefault();run(()=>submit(ev.target));});
-document.addEventListener('input',ev=>{if(ev.target.id==='q'){search=ev.target.value.toLowerCase().trim();limit=20;renderRows();}});
+document.addEventListener('input',ev=>{
+ if(ev.target.name==='sender' && $('#probeResult')){
+  $('#probeResult').className='';$('#probeResult').textContent='Chỉ kiểm tra tài khoản, không gửi email.';
+ }
+ if(ev.target.id==='q'){search=ev.target.value.toLowerCase().trim();limit=20;renderRows();}});
 document.addEventListener('change',ev=>{
  if(ev.target.id==='filter'){filter=ev.target.value;limit=20;renderRows();}
  if(ev.target.name==='timing'){

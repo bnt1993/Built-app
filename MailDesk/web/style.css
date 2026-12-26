@@ -201,3 +201,11 @@ dialog.wide{width:675px}
  .inside{flex:1}.row{gap:7px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.checkSender{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px 12px}
+.checkSender button{min-height:43px}
+#probeResult{grid-column:1/-1}
+#probeResult:is(.danger,.success){padding:10px 13px;border-radius:9px;font-size:13px}
+#probeResult.success{background:#e0f8ef;color:#096752}
+#probeResult.danger{background:#fff0f0}
+@media(max-width:1160px){.checkSender{grid-template-columns:1fr}.checkSender button{justify-self:start}}

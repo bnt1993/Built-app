@@ -14,6 +14,10 @@ public static class Host
             int port=Int32.Parse(args[0]);
             var engine=new Engine(new Store(dir),port,()=>DateTime.Now,
                 (job,store,before)=>{throw new Problem("Test host: no Outlook.");},false);
+            engine.ProbeSender=address=>{
+                if(address!="test@example.org") throw new Problem("Tài khoản thử nghiệm không khớp.",409);
+                return "Đã xác minh tài khoản mô phỏng.";
+            };
             var server=new Server(engine,IPAddress.Loopback,port,null);
             server.Start();
             Console.WriteLine(engine.AdminUrl);

@@ -73,7 +73,7 @@ namespace MailDesk
     public sealed class Response
     {
         public bool ok, duplicate;
-        public string id, token, error;
+        public string id, token, error, message;
     }
     public sealed class Problem : Exception
     {
