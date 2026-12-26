@@ -1,0 +1,33 @@
+name: MailDesk Windows
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'MailDesk/**'
+      - '.github/workflows/maildesk-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: powershell
+        working-directory: MailDesk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check portable executable with simulated Outlook
+        run: ./test.ps1
+      - name: Rebuild and run the same checks on .NET Framework
+        run: |
+          ./build.ps1
+          ./test.ps1 -Directory dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MailDesk-Windows
+          path: MailDesk/dist/
+          if-no-files-found: error

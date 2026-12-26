@@ -1,0 +1,9 @@
+dist/
+*.dat
+*.tmp
+*.bin
+*.pfx
+*.cer
+*.lock
+send-*/
+tests/*.exe
